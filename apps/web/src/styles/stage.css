@@ -4,17 +4,26 @@
 .st-host,
 .st-banner,
 .st-screen {
+  /* Brand palette (docs/identidade-visual.md): wine #752c25, warm cream #f0d8b4, pine #38533b,
+     with the site's darker tones #54251f, #26473e, #173f32. Gold is only an accent. */
+  --st-wine-0: #2a0f0c;
+  --st-wine-1: #3d1612;
+  --st-wine-2: #54251f;
+  --st-wine: #752c25;
+  --st-cream: #f0d8b4;
+  --st-paper: #f8eddb;
+  --st-pine: #38533b;
+  --st-pine-2: #26473e;
+  --st-pine-3: #173f32;
   --st-gold: #f3d38a;
   --st-gold-2: #e6b85c;
-  --st-night: #0b1530;
-  --st-night-2: #1b2a55;
-  --st-text: #f6efe0;
-  --st-soft: #c9d0e6;
-  --st-glass: linear-gradient(160deg, #ffffff1f, #ffffff0a);
-  --st-line: #f3d38a8c;
+  --st-text: #f8eddb;
+  --st-soft: #e3cfb0;
+  --st-glass: linear-gradient(160deg, #f8eddb22, #f8eddb0d);
+  --st-line: #f0d8b480;
 }
 .st-art {
-  color: var(--st-gold);
+  color: var(--st-cream);
 }
 
 /* ---- group page: banner ---- */
@@ -30,11 +39,11 @@
   padding: 14px 18px;
   border: 1px solid var(--st-line);
   border-radius: 14px;
-  background: linear-gradient(100deg, var(--st-night), var(--st-night-2));
+  background: linear-gradient(100deg, var(--st-wine-1), var(--st-wine-2));
   color: var(--st-text);
   box-shadow:
-    0 10px 28px #0b153055,
-    inset 0 0 30px #f3d38a14;
+    0 10px 28px #3d161255,
+    inset 0 0 30px #f0d8b412;
 }
 .st-banner a span {
   flex: 1;
@@ -43,8 +52,8 @@
 .st-banner a strong {
   padding: 6px 14px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #ffe9a8, var(--st-gold-2));
-  color: #2a1f08;
+  background: var(--st-cream);
+  color: var(--st-wine-1);
   font-size: 13px;
 }
 .st-banner svg {
@@ -66,16 +75,16 @@
 .st-host .panel.st-panel {
   border: 1px solid var(--st-line);
   background:
-    radial-gradient(ellipse at 90% -10%, #f3d38a22, transparent 55%),
-    linear-gradient(165deg, var(--st-night), var(--st-night-2));
+    radial-gradient(ellipse at 90% -10%, #f0d8b41f, transparent 55%),
+    linear-gradient(165deg, var(--st-wine-0), var(--st-wine-2));
   color: var(--st-text);
   box-shadow:
-    0 18px 50px #0b153044,
-    inset 0 0 40px #f3d38a0d;
+    0 18px 50px #3d161244,
+    inset 0 0 40px #f0d8b40d;
 }
 .st-host .panel.st-panel h2,
 .st-host .panel.st-panel label {
-  color: #fff8e8;
+  color: var(--st-paper);
 }
 .st-host .panel.st-panel .kicker {
   color: var(--st-gold);
@@ -89,38 +98,41 @@
   color: var(--st-gold);
 }
 .st-host input {
-  border: 1px solid #f3d38a40;
-  background: #0b1530b3;
+  border: 1px solid #f0d8b44d;
+  background: #1f0a08cc;
   color: var(--st-text);
 }
 .st-host input::placeholder {
-  color: #9aa6c9;
+  color: #cdb792;
 }
 .st-host input:focus-visible {
   outline: 2px solid var(--st-gold);
   outline-offset: 1px;
 }
+.st-host .btn-pink,
+.st-host .btn-navy {
+  border: 1px solid #f0d8b44d;
+  color: var(--st-paper);
+}
 .st-host .btn-pink {
-  background: linear-gradient(180deg, #ffe9a8, var(--st-gold-2));
-  color: #2a1f08;
+  background: var(--st-pine);
 }
 .st-host .btn-pink:hover:not(:disabled) {
-  background: linear-gradient(180deg, #fff3c4, #f0c66d);
+  background: #466a49;
 }
 .st-host .btn-navy {
-  background: #2f6f55;
-  color: #f6fff9;
+  background: var(--st-pine-2);
 }
 .st-host .btn-navy:hover:not(:disabled) {
-  background: #3a8566;
+  background: #2f5a4e;
 }
 .st-host .btn-outline {
-  border-color: #f3d38a66;
+  border-color: #f0d8b499;
   background: transparent;
-  color: var(--st-gold);
+  color: var(--st-cream);
 }
 .st-host .btn-outline:hover:not(:disabled) {
-  background: #f3d38a1f;
+  background: #f0d8b41f;
 }
 .st-status {
   display: flex;
@@ -134,17 +146,17 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  background: #ffffff1c;
+  background: #f8eddb1f;
   color: var(--st-soft);
 }
 .st-chip.st-live {
-  background: #7a2a35;
-  color: #fff4ec;
+  background: var(--st-wine);
+  color: var(--st-paper);
   box-shadow: 0 0 14px #c7445866;
 }
 .st-chip.st-revealed {
-  background: #2f6f55;
-  color: #effff6;
+  background: var(--st-pine);
+  color: var(--st-paper);
 }
 .st-actions {
   display: flex;
@@ -180,15 +192,15 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #ffffff2e;
+  background: #f8eddb33;
   transition:
     background 0.3s,
     transform 0.3s,
     box-shadow 0.3s;
 }
 .st-dots i.on {
-  background: var(--st-gold);
-  box-shadow: 0 0 12px #f3d38acc;
+  background: var(--st-cream);
+  box-shadow: 0 0 12px #f3d38a99;
   transform: scale(1.2);
 }
 .st-list {
@@ -203,13 +215,13 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid #ffffff22;
+  border: 1px solid #f8eddb26;
   border-radius: 14px;
   background: var(--st-glass);
 }
 .st-list li.shown {
   border-color: var(--st-line);
-  box-shadow: 0 0 22px #f3d38a22;
+  box-shadow: 0 0 22px #f3d38a1f;
 }
 .st-n {
   width: 26px;
@@ -218,8 +230,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #7a2a35;
-  color: #fff6e9;
+  background: var(--st-pine);
+  color: var(--st-paper);
   font-size: 12px;
   font-weight: 700;
 }
@@ -230,8 +242,8 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #0b1530a6;
-  border: 1px solid #f3d38a33;
+  background: #1f0a08a6;
+  border: 1px solid #f0d8b440;
 }
 .st-text {
   flex: 1;
@@ -253,11 +265,11 @@
   color: var(--st-soft);
 }
 .st-row-actions button:hover:not(:disabled) {
-  background: #ffffff1c;
+  background: #f8eddb26;
   color: #fff;
 }
 .st-row-actions button:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
 }
 .st-edit {
   display: flex;
@@ -296,14 +308,14 @@
   gap: 8px;
   min-height: 44px;
   padding: 6px 14px 6px 10px;
-  border: 1px solid #f3d38a55;
+  border: 1px solid #f0d8b466;
   border-radius: 12px;
-  background: #0b1530b3;
+  background: #1f0a08cc;
   color: var(--st-text);
   font-weight: 600;
 }
 .st-picker-toggle:hover {
-  border-color: var(--st-gold);
+  border-color: var(--st-cream);
 }
 .st-picker-box {
   position: absolute;
@@ -314,7 +326,7 @@
   padding: 12px;
   border: 1px solid var(--st-line);
   border-radius: 16px;
-  background: #0f1b3df2;
+  background: #2a0f0cf5;
   backdrop-filter: blur(14px);
   box-shadow: 0 24px 60px #000a;
 }
@@ -324,19 +336,19 @@
   gap: 8px;
   margin-bottom: 10px;
   padding: 0 10px;
-  border: 1px solid #f3d38a40;
+  border: 1px solid #f0d8b44d;
   border-radius: 10px;
-  background: #0b1530;
+  background: #1f0a08;
   color: var(--st-soft);
+}
+.st-picker-search:focus-within {
+  border-color: var(--st-cream);
 }
 .st-host .st-picker-search input {
   flex: 1;
   min-width: 0;
   border: 0;
   background: transparent;
-}
-.st-picker-search:focus-within {
-  border-color: var(--st-gold);
 }
 .st-host .st-picker-search input:focus-visible {
   outline: none;
@@ -354,7 +366,7 @@
   justify-items: center;
   gap: 4px;
   padding: 10px 4px 8px;
-  border: 1px solid #ffffff1f;
+  border: 1px solid #f8eddb26;
   border-radius: 12px;
   background: var(--st-glass);
   color: var(--st-text);
@@ -365,12 +377,13 @@
   color: var(--st-soft);
 }
 .st-grid button:hover {
-  border-color: var(--st-gold);
-  background: #f3d38a1c;
+  border-color: var(--st-cream);
+  background: #f0d8b41f;
 }
 .st-grid button.on {
   border-color: var(--st-gold);
-  box-shadow: 0 0 16px #f3d38a66;
+  background: #38533b66;
+  box-shadow: 0 0 16px #f3d38a55;
 }
 .st-grid-empty {
   grid-column: 1 / -1;
@@ -379,7 +392,7 @@
   text-align: center;
 }
 
-/* ---- full-screen view ---- */
+/* ---- full-screen view: deep wine night ---- */
 .st-screen {
   position: relative;
   min-height: 100vh;
@@ -389,9 +402,14 @@
   overflow: hidden;
   color: var(--st-text);
   background:
-    radial-gradient(ellipse 80% 40% at 50% 112%, #7a2a3566, transparent 70%),
-    radial-gradient(ellipse 60% 30% at 8% 104%, #2f6f5544, transparent 70%),
-    linear-gradient(180deg, #0b1530 0%, #14224a 52%, #1b2a55 100%);
+    radial-gradient(
+      ellipse 120% 90% at 50% 45%,
+      transparent 45%,
+      #12040388 100%
+    ),
+    radial-gradient(ellipse 70% 30% at 4% 106%, #26473e66, transparent 70%),
+    radial-gradient(ellipse 60% 26% at 96% 106%, #752c2555, transparent 70%),
+    linear-gradient(180deg, #2a0f0c 0%, #3d1612 52%, #54251f 100%);
   font-family: "DM Sans", sans-serif;
 }
 .st-sky {
@@ -423,9 +441,9 @@
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border: 1px solid #ffffff33;
+  border: 1px solid #f0d8b44d;
   border-radius: 999px;
-  background: #ffffff14;
+  background: #f8eddb17;
   backdrop-filter: blur(8px);
   color: var(--st-text);
   font-size: 14px;
@@ -434,7 +452,7 @@
 .st-full:hover,
 .st-back:hover,
 .st-sound button:hover {
-  background: #ffffff26;
+  background: #f8eddb2e;
 }
 .st-sound {
   padding: 4px 10px;
@@ -448,7 +466,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--st-gold);
+  color: var(--st-cream);
 }
 .st-sound input[type="range"] {
   width: 88px;
@@ -457,9 +475,9 @@
 button.st-sound-ask {
   padding: 8px 16px;
   border-color: var(--st-gold);
-  background: linear-gradient(180deg, #f3d38a38, #f3d38a14);
-  color: #fff3c4;
-  box-shadow: 0 0 22px #f3d38a55;
+  background: linear-gradient(180deg, #f3d38a3d, #f3d38a14);
+  color: var(--st-paper);
+  box-shadow: 0 0 22px #f3d38a4d;
   animation: st-ask 2.2s ease-in-out infinite;
 }
 button.st-sound-ask svg {
@@ -504,11 +522,14 @@ button.st-sound-ask svg {
   line-height: 1.05;
   letter-spacing: -0.03em;
   font-weight: 800;
-  text-shadow: 0 4px 30px #0b153099;
+  text-shadow: 0 4px 30px #1f0a08b3;
 }
 .st-title em {
   font-style: normal;
-  color: var(--st-gold);
+  color: var(--st-cream);
+  text-shadow:
+    0 0 28px #f3d38a66,
+    0 4px 30px #1f0a08b3;
 }
 .st-screen .st-dots {
   justify-content: center;
@@ -532,36 +553,55 @@ button.st-sound-ask svg {
   align-items: center;
   gap: 8px;
   padding: 8px 16px 8px 12px;
-  border: 1px solid #ffffff26;
+  border: 1px solid #f0d8b44d;
   border-radius: 999px;
   background: var(--st-glass);
   backdrop-filter: blur(8px);
-  color: #e9e4d6;
+  color: var(--st-paper);
   font-size: clamp(14px, 1.5vw, 22px);
 }
 .st-trail .st-art {
   flex: none;
-  opacity: 0.9;
+  color: var(--st-cream);
 }
-.st-current {
+
+/* The note: a stationery card, warm cream with wine ink and a pine frame. */
+.st-slot {
+  display: grid;
+  place-items: center;
+  width: min(1100px, 100%);
+}
+.st-slot > * {
+  grid-area: 1 / 1;
+}
+.st-card {
   position: relative;
+  z-index: 2;
   display: grid;
   justify-items: center;
   gap: clamp(10px, 2vh, 22px);
-  width: min(1100px, 100%);
+  width: 100%;
   padding: clamp(24px, 5vh, 56px) clamp(20px, 4vw, 64px);
-  border: 1px solid var(--st-line);
+  overflow: hidden;
+  border: 2px solid var(--st-pine);
   border-radius: 32px;
   background:
-    radial-gradient(ellipse at 50% 0%, #f3d38a2e, transparent 60%),
-    var(--st-glass);
-  backdrop-filter: blur(18px) saturate(1.3);
-  color: #fff8e8;
+    radial-gradient(ellipse at 50% 0%, #fffaf0cc, transparent 62%),
+    linear-gradient(165deg, var(--st-paper), var(--st-cream));
+  color: var(--st-wine-2);
   box-shadow:
-    0 0 0 1px #ffffff0d inset,
-    0 1px 0 #ffffff33 inset,
-    0 0 70px #f3d38a24,
-    0 30px 80px #00000066;
+    0 0 0 1px #f8eddb66 inset,
+    0 28px 70px #12040399,
+    0 0 60px #f3d38a22;
+  transform-origin: 50% 50%;
+}
+.st-card::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 1.5px solid #38533b66;
+  border-radius: 22px;
+  pointer-events: none;
 }
 .st-big-art {
   display: grid;
@@ -569,18 +609,14 @@ button.st-sound-ask svg {
   width: clamp(110px, 15vw, 220px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    #f3d38a30,
-    #f3d38a08 62%,
-    transparent 72%
-  );
-  box-shadow: 0 0 60px #f3d38a22;
+  border: 2px solid #38533b80;
+  background: radial-gradient(circle, #fffaf0, #ecd2a6 70%);
 }
-.st-big-art .st-art {
+.st-card .st-art {
   width: 58%;
   height: 58%;
-  filter: drop-shadow(0 0 16px #f3d38aa6);
+  color: var(--st-wine);
+  filter: drop-shadow(0 0 8px #f3d38a88);
 }
 .st-clue-text {
   margin: 0;
@@ -591,9 +627,127 @@ button.st-sound-ask svg {
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
+.st-w {
+  display: inline-block;
+  white-space: pre;
+}
+.st-shine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    #fff3c9bb 50%,
+    transparent 70%
+  );
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.st-star {
+  position: absolute;
+  left: 8%;
+  top: 14%;
+  width: clamp(26px, 3vw, 44px);
+  height: auto;
+  color: var(--st-gold-2);
+  filter: drop-shadow(0 0 10px #f3d38acc);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .st-wait {
   font-size: clamp(20px, 2.4vw, 34px);
   color: var(--st-gold);
+}
+
+/* the envelope the next note comes out of */
+.st-env {
+  position: relative;
+  width: clamp(230px, 26vw, 380px);
+  aspect-ratio: 1.5;
+  perspective: 900px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.st-env-bk {
+  z-index: 1;
+}
+.st-env-fr {
+  z-index: 4;
+}
+.st-env-fl {
+  z-index: 5;
+}
+.st-env > i {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.st-env-back {
+  border-radius: 6px;
+  background: var(--st-wine-2);
+  box-shadow: 0 18px 40px #12040388;
+}
+.st-env-front {
+  z-index: 1;
+  border-radius: 6px;
+  background:
+    linear-gradient(135deg, #ffffff12, transparent 55%), var(--st-wine);
+  clip-path: polygon(0 0, 50% 58%, 100% 0, 100% 100%, 0 100%);
+}
+.st-env-flap {
+  z-index: 1;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+}
+.st-env-flap::before,
+.st-env-flap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 64%);
+  backface-visibility: hidden;
+}
+.st-env-flap::before {
+  background: linear-gradient(180deg, #8a3a30, #752c25);
+}
+.st-env-flap::after {
+  background: #a04436;
+  transform: rotateX(180deg);
+  transform-origin: 50% 0;
+}
+.st-env-seal {
+  position: absolute;
+  z-index: 2;
+  left: calc(50% - 14px);
+  top: 46%;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--st-cream);
+  box-shadow: 0 2px 6px #12040366;
+}
+.st-env-seal::before,
+.st-env-seal::after {
+  content: "";
+  position: absolute;
+  background: var(--st-pine);
+  border-radius: 2px;
+}
+.st-env-seal::before {
+  left: 13px;
+  top: 7px;
+  width: 2px;
+  height: 14px;
+}
+.st-env-seal::after {
+  left: 7px;
+  top: 13px;
+  width: 14px;
+  height: 2px;
 }
 
 /* the countdown */
@@ -601,7 +755,7 @@ button.st-sound-ask svg {
   position: fixed;
   inset: 0;
   z-index: 1;
-  background: radial-gradient(circle at 50% 45%, #0b153000 0, #02040ef2 78%);
+  background: radial-gradient(circle at 50% 45%, #1f0a0000 0, #0d0302f2 78%);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -616,7 +770,7 @@ button.st-sound-ask svg {
   will-change: transform;
   background: repeating-conic-gradient(
     from 0deg at 50% 50%,
-    #ffcb5560 0deg 5deg,
+    #ffcf8a52 0deg 5deg,
     transparent 5deg 24deg
   );
   -webkit-mask-image: radial-gradient(
@@ -646,13 +800,12 @@ button.st-sound-ask svg {
   place-items: center;
   min-width: min(780px, 88vw);
   padding: clamp(22px, 5vh, 54px) clamp(24px, 5vw, 72px);
-  border: 1px solid var(--st-gold);
+  border: 2px solid var(--st-pine);
   border-radius: 28px;
-  background: linear-gradient(160deg, #ffffff22, #ffffff08);
-  backdrop-filter: blur(14px);
+  background: linear-gradient(165deg, var(--st-paper), var(--st-cream));
   box-shadow:
     0 0 80px #f3d38a44,
-    0 0 0 1px #ffffff14 inset;
+    0 0 0 1px #f8eddb66 inset;
 }
 .st-shuffle-name {
   display: inline-block;
@@ -661,10 +814,7 @@ button.st-sound-ask svg {
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.03em;
-  background: linear-gradient(180deg, #fff7d6, #ffd978 55%, #e0a43a);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--st-wine);
 }
 .st-count {
   margin: 0;
@@ -699,7 +849,7 @@ button.st-sound-ask svg {
   font-size: clamp(18px, 2.4vw, 36px);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--st-gold);
+  color: var(--st-cream);
 }
 .st-name {
   margin: 0;
@@ -733,25 +883,19 @@ button.st-sound-ask svg {
   gap: 14px;
   margin: 0;
   padding: 14px 28px;
-  border: 1px solid #ffffff33;
+  border: 2px solid var(--st-cream);
   border-radius: 999px;
-  background: var(--st-glass);
-  backdrop-filter: blur(10px);
   font-size: clamp(22px, 3vw, 44px);
   font-weight: 700;
+  color: var(--st-paper);
 }
 .st-verdict.win {
-  border-color: #7ed6a0;
-  background: linear-gradient(160deg, #2f6f5588, #2f6f5533);
-  color: #d9ffe6;
-  box-shadow:
-    0 0 50px #7ed6a066,
-    0 0 0 1px #ffffff14 inset;
+  background: linear-gradient(160deg, var(--st-pine), var(--st-pine-2));
+  box-shadow: 0 0 50px #38533bcc;
 }
 .st-verdict.lose {
-  border-color: #c78280aa;
-  background: linear-gradient(160deg, #7a2a3566, #7a2a3522);
-  color: #ffe3de;
+  background: linear-gradient(160deg, var(--st-wine), #5d2720);
+  box-shadow: 0 0 40px #752c2599;
 }
 .st-results {
   list-style: none;
@@ -770,15 +914,15 @@ button.st-sound-ask svg {
   gap: 6px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: #ffffff12;
-  color: #dcdff0;
+  background: #f8eddb1f;
+  color: var(--st-paper);
 }
 .st-results li.ok {
-  background: #2f6f55;
-  color: #f2fff7;
+  background: var(--st-pine);
+  color: var(--st-paper);
 }
 .st-results small {
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 /* the guess */
@@ -805,24 +949,24 @@ button.st-sound-ask svg {
 }
 .st-picks button {
   padding: 10px 18px;
-  border: 1px solid #ffffff40;
+  border: 1px solid #f0d8b499;
   border-radius: 999px;
   background: var(--st-glass);
   backdrop-filter: blur(8px);
-  color: var(--st-text);
+  color: var(--st-paper);
   font-weight: 600;
   transition:
     background 0.2s,
     transform 0.2s;
 }
 .st-picks button:hover {
-  background: #ffffff26;
+  background: #f8eddb33;
   transform: translateY(-2px);
 }
 .st-picks button.on {
-  background: #7a2a35;
-  border-color: var(--st-gold);
-  box-shadow: 0 0 18px #f3d38a55;
+  background: var(--st-pine);
+  border-color: var(--st-cream);
+  box-shadow: 0 0 18px #38533bcc;
 }
 .st-guess small,
 .st-hint {

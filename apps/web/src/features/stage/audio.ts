@@ -358,6 +358,31 @@ export function fanfare() {
   tone(c, bus, hz("C2"), at + 0.56, 1.2, 0.5, "sine");
 }
 
+// The turn of a card: a short paper swish rising in pitch, and a soft tap as it lands. Quiet on purpose.
+export function paperFlip(soft = false) {
+  const l = lane();
+  if (!l) return;
+  const { c, bus } = l;
+  const at = c.currentTime + 0.01;
+  const level = soft ? 0.1 : 0.17;
+  const src = c.createBufferSource();
+  src.buffer = noiseBuffer(c);
+  src.loop = true;
+  const band = c.createBiquadFilter();
+  band.type = "bandpass";
+  band.Q.value = 1.1;
+  band.frequency.setValueAtTime(soft ? 1800 : 800, at);
+  band.frequency.exponentialRampToValueAtTime(soft ? 900 : 3600, at + 0.17);
+  const amp = c.createGain();
+  amp.gain.setValueAtTime(0.0001, at);
+  amp.gain.exponentialRampToValueAtTime(level, at + 0.05);
+  amp.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+  src.connect(band).connect(amp).connect(bus);
+  src.start(at, Math.random() * 0.5);
+  src.stop(at + 0.26);
+  tone(c, bus, 170, at + 0.2, 0.12, level * 1.1, "sine");
+}
+
 // A happy chime for a right answer.
 export function chime() {
   const l = lane();

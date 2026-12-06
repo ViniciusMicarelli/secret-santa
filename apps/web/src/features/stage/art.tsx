@@ -177,12 +177,13 @@ export function Art({
 }
 
 // Draws the picture as if with a pen, then lets it glow. The returned timeline is for the caller to clean up.
-export function drawArt(svg: SVGSVGElement, delay = 0) {
+export function drawArt(svg: SVGSVGElement, delay = 0, speed = 1) {
   const shapes = Array.from(svg.querySelectorAll<SVGElement>("*")).filter(
     (el) => !(el instanceof SVGSVGElement),
   );
   shapes.forEach((el) => el.setAttribute("pathLength", "1"));
   const tl = gsap.timeline({ delay });
+  tl.timeScale(speed);
   tl.set(svg, { autoAlpha: 1 })
     .fromTo(
       shapes,
@@ -196,10 +197,10 @@ export function drawArt(svg: SVGSVGElement, delay = 0) {
     )
     .fromTo(
       svg,
-      { scale: 0.94, filter: "drop-shadow(0 0 4px #f3d38a66)" },
+      { scale: 0.94, filter: "drop-shadow(0 0 2px #f3d38a44)" },
       {
         scale: 1,
-        filter: "drop-shadow(0 0 18px #f3d38acc)",
+        filter: "drop-shadow(0 0 8px #f3d38a88)",
         duration: 0.7,
         ease: "back.out(2)",
       },

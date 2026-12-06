@@ -2,7 +2,7 @@
 // requestAnimationFrame and stopped when there is nothing to draw or the tab is hidden.
 
 const GOLD = ["#ffd978", "#ffe9a8", "#f6c453", "#ffb347", "#fff3c4"];
-const ACCENT = ["#e0707c", "#7ed6a0", "#f3d38a"];
+const ACCENT = ["#f0d8b4", "#e08a6e", "#f3d38a"];
 const MAX_SPARKS = 900;
 const MAX_PIECES = 160;
 
@@ -61,15 +61,15 @@ export type Sky = {
 export function createSky(canvas: HTMLCanvasElement, still: boolean): Sky {
   const g = canvas.getContext("2d")!;
   const flake = sprite(32, [
-    [0, "#ffffffee"],
-    [0.45, "#ffffff77"],
-    [1, "#ffffff00"],
+    [0, "#fff4dfee"],
+    [0.45, "#f8e6c577"],
+    [1, "#f8e6c500"],
   ]);
   const bokeh = sprite(128, [
-    [0, "#ffd97866"],
-    [0.55, "#ffd97830"],
-    [0.85, "#ffd97818"],
-    [1, "#ffd97800"],
+    [0, "#ffc46a66"],
+    [0.55, "#ffc46a30"],
+    [0.85, "#ffc46a18"],
+    [1, "#ffc46a00"],
   ]);
   // Layers: far (small, slow), middle, near (large, fast, blurred by the sprite).
   const layers = [
@@ -352,8 +352,8 @@ export function createFx(canvas: HTMLCanvasElement): Fx {
             i % 3 === 0
               ? GOLD
               : i % 3 === 1
-                ? ["#a14e59", "#6d2923", "#c78280"]
-                : ["#425c3d", "#7ed6a0", "#2f6f55"],
+                ? ["#752c25", "#a33a2d", "#f0d8b4"]
+                : ["#38533b", "#5f8a63", "#f8eddb"],
           ),
           age: 0,
         });

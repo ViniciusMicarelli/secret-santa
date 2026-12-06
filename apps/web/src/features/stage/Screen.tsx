@@ -1,6 +1,8 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,7 +20,7 @@ import {
 } from "lucide-react";
 import { api } from "../../shared/api/client";
 import type { Member, User } from "../../shared/types";
-import type { View } from "./types";
+import type { Clue, View } from "./types";
 import { Art, drawArt } from "./art";
 import {
   armOnFirstGesture,
@@ -26,6 +28,7 @@ import {
   chime,
   drumroll,
   fanfare,
+  paperFlip,
   startMusic,
   stopEffects,
   stopMusic,
@@ -36,6 +39,307 @@ import { NightSky } from "./Sky";
 import { SoundControl } from "./Sound";
 import { reducedMotion, useStageSocket } from "./useStageSocket";
 import "../../styles/stage.css";
+
+type Box = { x: number; y: number; w: number; h: number };
+type Leaving = {
+  clue: Clue | null;
+  dir: 1 | -1;
+  from: { card: Box | null; pill: Box | null };
+};
+
+// Center and size of an element, as it is on screen now.
+function boxOf(el: Element | null | undefined): Box | null {
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return {
+    x: r.left + r.width / 2,
+    y: r.top + r.height / 2,
+    w: r.width,
+    h: r.height,
+  };
+}
+
+type Parts = {
+  out: HTMLElement | null;
+  card: HTMLElement | null;
+  envs: HTMLElement[];
+  flap: HTMLElement | null;
+  flapBox: HTMLElement | null;
+  seal: HTMLElement | null;
+  pill: HTMLElement | null;
+};
+
+// The choreography, about 1.5 s. Every move uses transform and opacity only.
+function noteTransition(tl: gsap.core.Timeline, leaving: Leaving, p: Parts) {
+  const { out, card, envs, flap, flapBox, seal, pill } = p;
+  const env = boxOf(envs[0]);
+  const here = boxOf(card);
+  const gone = boxOf(out);
+  const content = (el: HTMLElement | null) =>
+    el ? el.querySelectorAll(".st-big-art, .st-clue-text") : [];
+  const seat = (
+    el: HTMLElement | null,
+    box: Box | null,
+    fromBox: Box | null,
+  ) => {
+    // The layout may have shifted when the row of pills grew: start from where the card really was.
+    if (el && box && fromBox)
+      gsap.set(el, { x: fromBox.x - box.x, y: fromBox.y - box.y });
+  };
+  if (!env) return;
+
+  if (leaving.dir === 1) {
+    // The shown card flies in an arc into its pill.
+    if (out && gone && pill) {
+      const to = boxOf(pill)!;
+      seat(out, gone, leaving.from.card);
+      gsap.set(pill, { autoAlpha: 0 });
+      tl.to(
+        out,
+        {
+          x: to.x - gone.x,
+          duration: 0.72,
+          ease: "power3.out",
+        },
+        0,
+      )
+        .to(
+          out,
+          {
+            y: to.y - gone.y,
+            duration: 0.72,
+            ease: "power2.inOut",
+          },
+          0,
+        )
+        .to(
+          out,
+          {
+            scaleX: to.w / gone.w,
+            scaleY: to.h / gone.h,
+            duration: 0.72,
+            ease: "power3.inOut",
+          },
+          0,
+        )
+        .to(out, { rotation: -3, duration: 0.3, ease: "sine.out" }, 0)
+        .to(out, { rotation: 0, duration: 0.42, ease: "sine.inOut" }, 0.3)
+        .to(content(out), { autoAlpha: 0, duration: 0.22 }, 0)
+        .to(out, { autoAlpha: 0, duration: 0.14 }, 0.62)
+        .to(pill, { autoAlpha: 1, duration: 0.2 }, 0.6);
+    } else if (pill) {
+      gsap.set(pill, { autoAlpha: 0 });
+      tl.to(pill, { autoAlpha: 1, duration: 0.2 }, 0.3);
+    }
+    // The next note rises out of the envelope.
+    if (!card || !here) return;
+    const start = Math.min(0.5, (env.w * 0.78) / here.w);
+    gsap.set(card, { scale: start, y: env.h * 0.1, autoAlpha: 0, zIndex: 2 });
+    gsap.set(envs, { autoAlpha: 0 });
+    if (flap) gsap.set(flap, { rotationX: 0 });
+    if (flapBox) gsap.set(flapBox, { zIndex: 5 });
+    if (out) gsap.set(out, { zIndex: 7 });
+    tl.fromTo(
+      envs,
+      { autoAlpha: 0, scale: 0.82, rotation: -4, y: 20 },
+      {
+        autoAlpha: 1,
+        scale: 1,
+        rotation: 0,
+        y: 0,
+        duration: 0.3,
+        ease: "power3.out",
+      },
+      0.05,
+    )
+      .call(() => paperFlip(), [], 0.36)
+      .to(seal, { autoAlpha: 0, duration: 0.12 }, 0.33)
+      .to(flap, { rotationX: -180, duration: 0.38, ease: "power2.inOut" }, 0.33)
+      // The flap lies open behind the note, which slides up out of the pocket and then grows over the envelope.
+      .set(card, { autoAlpha: 1 }, 0.42)
+      .set(flapBox, { zIndex: 1 }, 0.5)
+      .to(
+        card,
+        {
+          y: -env.h * 0.5,
+          scale: start * 1.2,
+          duration: 0.25,
+          ease: "power2.out",
+        },
+        0.5,
+      )
+      .set(card, { zIndex: 6 }, 0.74)
+      .to(card, { scale: 1, y: 0, duration: 0.42, ease: "power3.out" }, 0.74)
+      .to(
+        envs,
+        { autoAlpha: 0, y: 24, duration: 0.3, ease: "power2.in" },
+        0.88,
+      );
+    const svg = card.querySelector<SVGSVGElement>(".st-art");
+    if (svg) {
+      gsap.set(svg, { autoAlpha: 0 });
+      tl.add(drawArt(svg, 0, 1.5), 0.82);
+    }
+    const words = card.querySelectorAll(".st-w");
+    if (words.length)
+      tl.from(
+        words,
+        {
+          autoAlpha: 0,
+          y: 14,
+          duration: 0.4,
+          stagger: Math.min(0.05, 0.5 / words.length),
+          ease: "power3.out",
+        },
+        0.82,
+      );
+    const shine = card.querySelector(".st-shine");
+    const star = card.querySelector(".st-star");
+    if (shine)
+      tl.fromTo(
+        shine,
+        { xPercent: -140, autoAlpha: 1 },
+        { xPercent: 320, duration: 0.55, ease: "power2.inOut" },
+        0.95,
+      ).set(shine, { autoAlpha: 0 });
+    if (star)
+      tl.fromTo(
+        star,
+        { autoAlpha: 1, scale: 0, rotation: -30, x: 0, y: 0 },
+        {
+          scale: 1.2,
+          rotation: 90,
+          x: here.w * 0.78,
+          y: here.h * 0.42,
+          duration: 0.5,
+          ease: "power2.out",
+        },
+        0.95,
+      ).to(
+        star,
+        {
+          scale: 0,
+          autoAlpha: 0,
+          rotation: 180,
+          duration: 0.25,
+          ease: "power2.in",
+        },
+        1.4,
+      );
+    return;
+  }
+
+  // Back: the card on screen goes into the envelope, the one before it flies back from its pill.
+  gsap.set(envs, { autoAlpha: 0 });
+  if (flap) gsap.set(flap, { rotationX: -180 });
+  if (flapBox) gsap.set(flapBox, { zIndex: 1 });
+  if (seal) gsap.set(seal, { autoAlpha: 0 });
+  tl.fromTo(
+    envs,
+    { autoAlpha: 0, scale: 0.9, y: 16 },
+    { autoAlpha: 1, scale: 1, y: 0, duration: 0.3, ease: "power3.out" },
+    0,
+  );
+  if (out && gone) {
+    seat(out, gone, leaving.from.card);
+    gsap.set(out, { zIndex: 2 });
+    tl.to(
+      out,
+      {
+        x: 0,
+        y: env.h * 0.1,
+        scale: Math.min(0.5, (env.w * 0.78) / gone.w),
+        duration: 0.55,
+        ease: "power3.inOut",
+      },
+      0.08,
+    ).set(out, { autoAlpha: 0 }, 0.66);
+  }
+  tl.call(() => paperFlip(true), [], 0.52)
+    .set(flapBox, { zIndex: 5 }, 0.55)
+    .to(flap, { rotationX: 0, duration: 0.35, ease: "power2.inOut" }, 0.5)
+    .to(seal, { autoAlpha: 1, duration: 0.12 }, 0.8)
+    .to(envs, { autoAlpha: 0, y: 24, duration: 0.3, ease: "power2.in" }, 0.88);
+  const from = leaving.from.pill;
+  if (card && here && from) {
+    gsap.set(card, {
+      x: from.x - here.x,
+      y: from.y - here.y,
+      scaleX: from.w / here.w,
+      scaleY: from.h / here.h,
+      autoAlpha: 0,
+      zIndex: 6,
+    });
+    gsap.set(content(card), { autoAlpha: 0 });
+    tl.to(card, { autoAlpha: 1, duration: 0.12 }, 0.3)
+      .to(card, { x: 0, duration: 0.72, ease: "power2.inOut" }, 0.3)
+      .to(card, { y: 0, duration: 0.72, ease: "power3.out" }, 0.3)
+      .to(
+        card,
+        { scaleX: 1, scaleY: 1, duration: 0.72, ease: "power3.inOut" },
+        0.3,
+      )
+      .to(content(card), { autoAlpha: 1, duration: 0.3 }, 0.8);
+  }
+  // Make sure the timeline lasts as long as the slowest part.
+  tl.set({}, {}, 1.2);
+}
+
+function ClueCard({
+  clue,
+  className,
+  words,
+}: {
+  clue: Clue;
+  className: string;
+  words?: boolean;
+}) {
+  return (
+    <div className={`st-card ${className}`}>
+      <span className="st-big-art">
+        <Art name={clue.art} size={110} />
+      </span>
+      <p className="st-clue-text">
+        {words
+          ? clue.body.split(" ").map((w, i) => (
+              <Fragment key={i}>
+                <span className="st-w">{w}</span>{" "}
+              </Fragment>
+            ))
+          : clue.body}
+      </p>
+      {words && (
+        <>
+          <i className="st-shine" />
+          <svg className="st-star" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z"
+              fill="currentColor"
+            />
+          </svg>
+        </>
+      )}
+    </div>
+  );
+}
+
+// The envelope the next note comes out of: a back, and a front with a flap that turns open in 3D.
+function Envelope() {
+  return (
+    <>
+      <div className="st-env st-env-bk" aria-hidden="true">
+        <i className="st-env-back" />
+      </div>
+      <div className="st-env st-env-fr" aria-hidden="true">
+        <i className="st-env-front" />
+      </div>
+      <div className="st-env st-env-fl" aria-hidden="true">
+        <i className="st-env-flap" />
+        <b className="st-env-seal" />
+      </div>
+    </>
+  );
+}
 
 function useDeadline(ms: number | undefined) {
   const [left, setLeft] = useState(ms ?? 0);
@@ -151,7 +455,6 @@ function Show({
   const cam = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const fx = useRef<Fx | null>(null);
-  const seen = useRef<{ clues: number; phase: string } | null>(null);
   const lastPhase = useRef<string | null>(null);
   const names = useRef<string[]>([]);
   const end = useRef(0);
@@ -208,50 +511,70 @@ function Show({
     drumroll(Math.max(600, end.current - Date.now()));
   }, [phase, sound.ready]);
 
-  // A new note: the card rises, the picture is drawn with a golden stroke.
-  const clueCount = view.clues.length;
+  // Changing notes. Going forward the card on screen shrinks into a pill in the row of shown notes while the
+  // next note comes out of an envelope; going back plays it the other way. Only transform and opacity move.
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const prevClues = useRef<Clue[]>(view.clues);
+  const prevPhase = useRef(view.phase);
+  const boxes = useRef<{ card: Box | null; pill: Box | null }>({
+    card: null,
+    pill: null,
+  });
+  const clueKey = view.clues.map((c) => c.id).join(",");
+  useLayoutEffect(() => {
+    const before = prevClues.current;
+    const wasLive = prevPhase.current === "live";
+    prevClues.current = view.clues;
+    prevPhase.current = phase;
+    const delta = view.clues.length - before.length;
+    if (!wasLive || phase !== "live" || delta === 0) return;
+    if (calm) {
+      const card = root.current?.querySelector(".st-current");
+      if (card)
+        gsap.fromTo(card, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.35 });
+      return;
+    }
+    if (Math.abs(delta) === 1)
+      setLeaving({
+        clue: before[before.length - 1] ?? null,
+        dir: delta > 0 ? 1 : -1,
+        from: { ...boxes.current },
+      });
+  }, [clueKey, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Where the card and the last pill are, while nothing is moving.
+  useLayoutEffect(() => {
+    if (leaving) return;
+    const measure = () => {
+      boxes.current = {
+        card: boxOf(root.current?.querySelector(".st-current")),
+        pill: boxOf(root.current?.querySelector(".st-trail li:last-child")),
+      };
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  });
   useEffect(() => {
-    if (!root.current) return;
-    const before = seen.current;
-    seen.current = { clues: clueCount, phase };
-    if (calm || !before) return;
+    if (phase !== "live") setLeaving(null);
+  }, [phase]);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!leaving || !el) return;
+    const q = (sel: string) => el.querySelector<HTMLElement>(sel);
     const ctx = gsap.context(() => {
-      if (phase === "live" && clueCount > before.clues) {
-        gsap.fromTo(
-          ".st-current",
-          { y: 80, scale: 0.92, autoAlpha: 0 },
-          {
-            y: 0,
-            scale: 1,
-            autoAlpha: 1,
-            duration: 0.9,
-            ease: "back.out(1.4)",
-          },
-        );
-        const svg = root.current?.querySelector<SVGSVGElement>(
-          ".st-current .st-art",
-        );
-        if (svg) {
-          gsap.set(svg, { autoAlpha: 0 });
-          drawArt(svg, 0.25);
-        }
-        gsap.from(".st-current .st-clue-text", {
-          y: 24,
-          autoAlpha: 0,
-          duration: 0.8,
-          delay: 0.5,
-          ease: "power3.out",
-        });
-        gsap.from(".st-trail li:last-child", {
-          x: -30,
-          autoAlpha: 0,
-          duration: 0.6,
-          ease: "power2.out",
-        });
-      }
-    }, root);
+      const tl = gsap.timeline({ onComplete: () => setLeaving(null) });
+      noteTransition(tl, leaving, {
+        out: q(".st-out"),
+        card: q(".st-current"),
+        envs: gsap.utils.toArray<HTMLElement>(".st-env"),
+        flap: q(".st-env-flap"),
+        flapBox: q(".st-env-fl"),
+        seal: q(".st-env-seal"),
+        pill: q(".st-trail li:last-child"),
+      });
+    }, el);
     return () => ctx.revert();
-  }, [clueCount, phase, calm]);
+  }, [leaving]);
 
   // The countdown: the screen darkens, beams of light spin faster, names shuffle on a card that gets closer.
   useEffect(() => {
@@ -466,16 +789,21 @@ function Show({
                   ))}
                 </ol>
               )}
-              {current ? (
-                <div className="st-current" key={current.id}>
-                  <span className="st-big-art">
-                    <Art name={current.art} size={110} />
-                  </span>
-                  <p className="st-clue-text">{current.body}</p>
-                </div>
-              ) : (
-                <p className="st-wait">A primeira dica já vem...</p>
-              )}
+              <div className="st-slot">
+                {leaving?.clue && (
+                  <ClueCard clue={leaving.clue} className="st-out" />
+                )}
+                {current && (
+                  <ClueCard
+                    key={current.id}
+                    clue={current}
+                    className="st-current"
+                    words
+                  />
+                )}
+                {leaving && <Envelope />}
+              </div>
+              {!current && <p className="st-wait">A primeira dica já vem...</p>}
             </>
           )}
 
