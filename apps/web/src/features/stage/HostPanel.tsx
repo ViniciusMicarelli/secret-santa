@@ -16,22 +16,8 @@ import { useDialog } from "../../shared/ui/useDialog";
 import type { Group, User } from "../../shared/types";
 import type { HostState } from "./types";
 import { useStageSocket } from "./useStageSocket";
+import { Art, ArtPicker } from "./art";
 import "../../styles/stage.css";
-
-const emojis = [
-  "🎁",
-  "🎄",
-  "⭐",
-  "🍫",
-  "☕",
-  "🎵",
-  "📚",
-  "🏠",
-  "✈️",
-  "⚽",
-  "🎨",
-  "🐶",
-];
 
 export default function HostPanel({
   group,
@@ -43,10 +29,10 @@ export default function HostPanel({
   const base = `/groups/${group.id}/stage`;
   const [data, setData] = useState<HostState | null>(null);
   const [error, setError] = useState("");
-  const [icon, setIcon] = useState("");
+  const [art, setArt] = useState("");
   const [body, setBody] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
-  const [draft, setDraft] = useState({ icon: "", body: "" });
+  const [draft, setDraft] = useState({ art: "", body: "" });
   const { ask, dialog } = useDialog();
 
   const refresh = useCallback(
@@ -75,8 +61,9 @@ export default function HostPanel({
   }
   async function add(event: FormEvent) {
     event.preventDefault();
-    await run("/clues", "POST", { icon, body });
+    await run("/clues", "POST", { art, body });
     setBody("");
+    setArt("");
   }
   async function save(id: number) {
     await run(`/clues/${id}`, "PUT", draft);
@@ -243,14 +230,9 @@ export default function HostPanel({
                     save(c.id);
                   }}
                 >
-                  <input
-                    aria-label="Ícone"
-                    className="st-icon-input"
-                    maxLength={12}
-                    value={draft.icon}
-                    onChange={(e) =>
-                      setDraft({ ...draft, icon: e.target.value })
-                    }
+                  <ArtPicker
+                    value={draft.art}
+                    onChange={(key) => setDraft({ ...draft, art: key })}
                   />
                   <input
                     aria-label="Texto da dica"
@@ -273,8 +255,8 @@ export default function HostPanel({
                 </form>
               ) : (
                 <>
-                  <span className="st-icon" aria-hidden="true">
-                    {c.icon || "•"}
+                  <span className="st-icon">
+                    <Art name={c.art} size={26} />
                   </span>
                   <span className="st-text">{c.body}</span>
                   {editable && (
@@ -297,7 +279,7 @@ export default function HostPanel({
                         aria-label="Editar"
                         onClick={() => {
                           setEditing(c.id);
-                          setDraft({ icon: c.icon, body: c.body });
+                          setDraft({ art: c.art, body: c.body });
                         }}
                       >
                         <Pencil size={16} />
@@ -320,32 +302,8 @@ export default function HostPanel({
         )}
         {editable && total < data.maxClues && (
           <form className="st-new" onSubmit={add}>
-            <div
-              className="st-emojis"
-              role="group"
-              aria-label="Ícones sugeridos"
-            >
-              {emojis.map((e) => (
-                <button
-                  type="button"
-                  key={e}
-                  className={icon === e ? "on" : ""}
-                  aria-pressed={icon === e}
-                  onClick={() => setIcon(icon === e ? "" : e)}
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
             <div className="st-new-row">
-              <input
-                aria-label="Ícone (opcional)"
-                className="st-icon-input"
-                placeholder="🎁"
-                maxLength={12}
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-              />
+              <ArtPicker value={art} onChange={setArt} />
               <input
                 aria-label="Nova dica"
                 placeholder="Ex.: Essa pessoa nunca perde um jogo do time"

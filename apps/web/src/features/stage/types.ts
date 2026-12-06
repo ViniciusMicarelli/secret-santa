@@ -1,4 +1,4 @@
-export type Clue = { id: number; icon: string; body: string };
+export type Clue = { id: number; art: string; body: string };
 export type HostState = {
   state: "draft" | "live" | "revealed";
   shown: number;
