@@ -94,6 +94,18 @@ func newHandler() http.Handler {
 	mux.HandleFunc("POST /api/groups/{id}/wish", wish)
 	mux.HandleFunc("DELETE /api/groups/{id}/wish/{wish}", deleteWish)
 	mux.HandleFunc("PUT /api/groups/{id}/wish/{wish}", updateWish)
+	mux.HandleFunc("GET /api/groups/{id}/stage", stageGet)
+	mux.HandleFunc("POST /api/groups/{id}/stage/clues", stageAddClue)
+	mux.HandleFunc("PUT /api/groups/{id}/stage/clues/{clue}", stageEditClue)
+	mux.HandleFunc("DELETE /api/groups/{id}/stage/clues/{clue}", stageDeleteClue)
+	mux.HandleFunc("POST /api/groups/{id}/stage/order", stageOrder)
+	mux.HandleFunc("POST /api/groups/{id}/stage/start", stageStart)
+	mux.HandleFunc("POST /api/groups/{id}/stage/next", stageNext)
+	mux.HandleFunc("POST /api/groups/{id}/stage/back", stageBack)
+	mux.HandleFunc("POST /api/groups/{id}/stage/end", stageEnd)
+	mux.HandleFunc("POST /api/groups/{id}/stage/reset", stageReset)
+	mux.HandleFunc("GET /api/groups/{id}/stage/show/{host}", stageView)
+	mux.HandleFunc("POST /api/groups/{id}/stage/show/{host}/guess", stageGuess)
 	mux.HandleFunc("GET /api/groups/{id}/chat/{kind}", chat)
 	mux.HandleFunc("POST /api/groups/{id}/chat/{kind}", chat)
 	return security(broadcastMutations(mux))
@@ -135,6 +147,11 @@ func security(next http.Handler) http.Handler {
 				if u := uid(r); u != 0 {
 					key = "logout-all:" + strconv.FormatInt(u, 10)
 					limit = 10
+				}
+			} else if strings.Contains(r.URL.Path, "/stage/") {
+				if u := uid(r); u != 0 {
+					key = "stage:" + strconv.FormatInt(u, 10)
+					limit = 240
 				}
 			} else if strings.Contains(r.URL.Path, "/chat/") {
 				if u := uid(r); u != 0 {
