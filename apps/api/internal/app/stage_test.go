@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -158,8 +159,15 @@ func TestStageHostRoutesNeedTheFlagAndAMembership(t *testing.T) {
 			}
 		}
 	}
-	if status, _ := e.call(-1, "GET", "/stage", nil); status != 401 {
-		t.Fatalf("anonymous: %d", status)
+	// Nobody signed in learns nothing either: the same 404, not a 401.
+	for _, r := range hostRoutes {
+		if status, body := e.call(-1, r.method, r.path, map[string]string{"body": "x"}); status != 404 || body != unknown {
+			t.Fatalf("anonymous %s %s: %d %q", r.method, r.path, status, body)
+		}
+	}
+	show := fmt.Sprintf("/stage/show/%d", e.ids[0])
+	if status, body := e.call(-1, "GET", show, nil); status != 404 || body != unknown {
+		t.Fatalf("anonymous view: %d %q", status, body)
 	}
 	// Listed but not a member of the group: same 404.
 	t.Setenv("LIVE_REVEAL_EMAILS", e.users[4])
@@ -448,5 +456,246 @@ func TestStageMigrationIsIdempotentAndCascades(t *testing.T) {
 	db.QueryRow(ctx, "select (select count(*) from stage_shows where group_id=$1)+(select count(*) from stage_clues where group_id=$1)", e.group).Scan(&n)
 	if n != 0 {
 		t.Fatalf("rows left after the group was deleted: %d", n)
+	}
+}
+
+// raw returns the whole response, to compare headers too.
+func (e *stageEnv) raw(who int, method, path string, payload any) (*http.Response, string) {
+	e.t.Helper()
+	var b io.Reader
+	if payload != nil {
+		data, _ := json.Marshal(payload)
+		b = bytes.NewReader(data)
+	}
+	req, _ := http.NewRequest(method, e.server.URL+fmt.Sprintf("/api/groups/%d", e.group)+path, b)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", e.server.URL)
+	if who >= 0 {
+		req.AddCookie(&http.Cookie{Name: "session", Value: e.tokens[who]})
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	return resp, string(raw)
+}
+
+func TestStageRoutesLookLikeUnknownOnesToEveryoneElse(t *testing.T) {
+	e := newStageEnv(t)
+	paths := []string{"/stage", "/stage/clues", "/stage/clues/1", "/stage/order", "/stage/start", "/stage/next", "/stage/back", "/stage/end", "/stage/reset",
+		fmt.Sprintf("/stage/show/%d", e.ids[0]), fmt.Sprintf("/stage/show/%d/guess", e.ids[0])}
+	methods := []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"}
+	same := func(label string, who int) {
+		t.Helper()
+		for _, path := range paths {
+			for _, m := range methods {
+				resp, body := e.raw(who, m, path, map[string]string{"body": "x"})
+				ref, refBody := e.raw(who, m, "/not-a-route"+path, map[string]string{"body": "x"})
+				if resp.StatusCode != 404 || body != refBody || resp.Header.Get("Allow") != "" || resp.Header.Get("Retry-After") != "" ||
+					resp.Header.Get("Content-Type") != ref.Header.Get("Content-Type") {
+					t.Fatalf("%s: %s %s: %d %q allow=%q (unknown route: %d %q)", label, m, path, resp.StatusCode, body, resp.Header.Get("Allow"), ref.StatusCode, refBody)
+				}
+			}
+		}
+	}
+	// Switch off: a member, the would-be host, nobody signed in.
+	t.Setenv("LIVE_REVEAL_EMAILS", "")
+	for _, who := range []int{0, 1, -1} {
+		same(fmt.Sprintf("switch off as %d", who), who)
+	}
+	// Switch on: still the same for the unlisted, the anonymous and the outsider.
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	for _, who := range []int{1, 2, 4, -1} {
+		same(fmt.Sprintf("switch on as %d", who), who)
+	}
+	// A show that is not started is as absent for the audience as for strangers.
+	e.want(404, 1, "GET", fmt.Sprintf("/stage/show/%d", e.ids[0]), nil)
+	// The listed host with a wrong method also gets the 404, and no Allow header.
+	if resp, body := e.raw(0, "PATCH", "/stage/next", nil); resp.StatusCode != 404 || resp.Header.Get("Allow") != "" {
+		t.Fatalf("host with a wrong method: %d %q", resp.StatusCode, body)
+	}
+}
+
+func TestStageLimitOnlyShowsToTheEntitled(t *testing.T) {
+	e := newStageEnv(t)
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	t.Cleanup(func() { db.Exec(ctx, "delete from rate_limits where key like 'stage:%'") })
+	// Hammering as someone unlisted never produces a 429 (or counts anything).
+	for i := 0; i < stageRateLimit+20; i++ {
+		if status, _ := e.call(1, "POST", "/stage/back", nil); status != 404 {
+			t.Fatalf("unlisted request %d: %d", i, status)
+		}
+	}
+	var counted int
+	db.QueryRow(ctx, "select count(*) from rate_limits where key=$1", fmt.Sprintf("stage:%d", e.ids[1])).Scan(&counted)
+	if counted != 0 {
+		t.Fatal("an unlisted account was counted")
+	}
+	// The host gets the real limit.
+	limited := 0
+	for i := 0; i < stageRateLimit+10; i++ {
+		resp, _ := e.raw(0, "POST", "/stage/back", nil)
+		if resp.StatusCode == 429 {
+			limited++
+			if resp.Header.Get("Retry-After") == "" {
+				t.Fatal("429 without Retry-After")
+			}
+		} else if resp.StatusCode != 200 {
+			t.Fatalf("host request %d: %d", i, resp.StatusCode)
+		}
+	}
+	if limited != 10 {
+		t.Fatalf("429 count: %d", limited)
+	}
+}
+
+func TestStageRejectsInvisibleCharacters(t *testing.T) {
+	e := newStageEnv(t)
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	for _, bad := range []string{"zero\u200bwidth", "rlo \u202eoverride", "isolate \u2066x\u2069", "bom\ufeff", "joiner\u200d", "line\u2028break", "para\u2029graph", "soft\u00adhyphen", "tab\there", "bell\a"} {
+		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": bad})
+		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": "ok", "icon": "🎁" + bad[len(bad)-3:]})
+	}
+	for _, bad := range []string{"\u200b", "\u202e", "\u2066", "\ufeff", "\u200d", "\u00ad", "🎁\u200b", "\u202e🎁"} {
+		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": "ok", "icon": bad})
+	}
+	// Plain accents, punctuation and emoji with a variation selector still pass.
+	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "Não perde um jogo, ç ã é — nunca!", "icon": "✈️"})
+	state := e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "outra", "icon": "⭐"})
+	ids := clueIDs(state)
+	e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "edit\u200b"})
+	e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "edit", "icon": "\u202e"})
+}
+
+func TestStageGuessWaitsForTheShowRow(t *testing.T) {
+	e := newStageEnv(t)
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "uma"})
+	e.want(200, 0, "POST", "/stage/start", nil)
+	show := fmt.Sprintf("/stage/show/%d/guess", e.ids[0])
+	count := func() (n int) {
+		db.QueryRow(ctx, "select count(*) from stage_guesses where group_id=$1", e.group).Scan(&n)
+		return
+	}
+	// A change of state is in flight (the show row is locked, like /end or /reset hold it): the guess must wait,
+	// then see the new state and be refused. Before the fix it was written regardless.
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "update stage_shows set state='revealed',reveal_at=now()+interval '5 seconds' where group_id=$1 and host=$2", e.group, e.ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan int, 1)
+	go func() { status, _ := e.call(2, "POST", show, map[string]int64{"guess": e.ids[1]}); result <- status }()
+	select {
+	case status := <-result:
+		t.Fatalf("the guess did not wait for the lock: %d", status)
+	case <-time.After(400 * time.Millisecond):
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-result; status != 400 || count() != 0 {
+		t.Fatalf("guess after the end: status %d, stored %d", status, count())
+	}
+	// Same with a restart in flight.
+	e.want(200, 0, "POST", "/stage/reset", nil)
+	e.want(200, 0, "POST", "/stage/start", nil)
+	e.want(200, 2, "POST", show, map[string]int64{"guess": e.ids[1]})
+	tx2, _ := db.Begin(ctx)
+	defer tx2.Rollback(ctx)
+	if _, err = tx2.Exec(ctx, "update stage_shows set state='draft',shown=0,reveal_at=null where group_id=$1 and host=$2", e.group, e.ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx2.Exec(ctx, "delete from stage_guesses where group_id=$1 and host=$2", e.group, e.ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	go func() { status, _ := e.call(3, "POST", show, map[string]int64{"guess": e.ids[1]}); result <- status }()
+	time.Sleep(300 * time.Millisecond)
+	tx2.Commit(ctx)
+	if status := <-result; status != 400 || count() != 0 {
+		t.Fatalf("guess after the restart: status %d, stored %d", status, count())
+	}
+}
+
+// Guessers hammer the show while the host ends and restarts it: nothing may be stored once a round is closed.
+func TestStageGuessRaceWithEndAndReset(t *testing.T) {
+	e := newStageEnv(t)
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "uma"})
+	show := fmt.Sprintf("/stage/show/%d/guess", e.ids[0])
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, who := range []int{1, 2, 3} {
+		wg.Add(1)
+		go func(who int) {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					e.call(who, "POST", show, map[string]int64{"guess": e.ids[(who%3)+1]})
+				}
+			}
+		}(who)
+	}
+	for round := 0; round < 12; round++ {
+		e.want(200, 0, "POST", "/stage/start", nil)
+		time.Sleep(15 * time.Millisecond)
+		e.want(200, 0, "POST", "/stage/end", nil)
+		// Once /end has answered, the set of guesses is final: nothing may arrive afterwards.
+		var atEnd, later int
+		db.QueryRow(ctx, "select count(*) from stage_guesses where group_id=$1", e.group).Scan(&atEnd)
+		time.Sleep(40 * time.Millisecond)
+		db.QueryRow(ctx, "select count(*) from stage_guesses where group_id=$1", e.group).Scan(&later)
+		if atEnd != later {
+			t.Fatalf("round %d: %d guesses arrived after the end", round, later-atEnd)
+		}
+		e.want(200, 0, "POST", "/stage/reset", nil)
+		time.Sleep(30 * time.Millisecond)
+		var left int
+		db.QueryRow(ctx, "select count(*) from stage_guesses where group_id=$1", e.group).Scan(&left)
+		if left != 0 {
+			t.Fatalf("round %d: %d guesses survived the restart", round, left)
+		}
+	}
+	close(stop)
+	wg.Wait()
+}
+
+func TestStageOldGuessesNeverReturn(t *testing.T) {
+	e := newStageEnv(t)
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "uma"})
+	show := fmt.Sprintf("/stage/show/%d", e.ids[0])
+	e.want(200, 0, "POST", "/stage/start", nil)
+	e.want(200, 2, "POST", show+"/guess", map[string]int64{"guess": e.ids[1]})
+	e.want(200, 0, "POST", "/stage/end", nil)
+	e.want(200, 0, "POST", "/stage/reset", nil)
+	// A leftover row (as an older version could have written) is dropped when the next round starts.
+	if _, err := db.Exec(ctx, "insert into stage_guesses(group_id,host,guesser,guess) values($1,$2,$3,$4)", e.group, e.ids[0], e.ids[3], e.ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	e.want(200, 0, "POST", "/stage/start", nil)
+	if v := e.want(200, 2, "GET", show, nil); v["myGuess"] != nil {
+		t.Fatalf("an old guess came back: %v", v)
+	}
+	if v := e.want(200, 3, "GET", show, nil); v["myGuess"] != nil {
+		t.Fatalf("a leftover guess came back: %v", v)
+	}
+	if st := e.want(200, 0, "GET", "/stage", nil); st["guesses"] != float64(0) {
+		t.Fatalf("host still counts old guesses: %v", st)
+	}
+	e.want(200, 0, "POST", "/stage/end", nil)
+	if _, err := db.Exec(ctx, "update stage_shows set reveal_at=now()-interval '1 second' where group_id=$1", e.group); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.want(200, 2, "GET", show, nil); v["guesses"] != nil && len(v["guesses"].([]any)) != 0 {
+		t.Fatalf("results include old guesses: %v", v)
 	}
 }

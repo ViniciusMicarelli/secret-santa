@@ -22,6 +22,7 @@ const (
 	stageClueRunes  = 160
 	stageIconRunes  = 12
 	stageSuspenseMs = 5000
+	stageRateLimit  = 240 // changes per account per 10 minutes
 )
 
 func stageNormalize(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -57,15 +58,38 @@ func stageHost(user int64) bool {
 	return false
 }
 
-// hostRequest authorizes a host route. Anyone not entitled sees the same 404 as an unknown route.
-func hostRequest(w http.ResponseWriter, r *http.Request) (user, group int64, ok bool) {
-	user = require(w, r)
-	if user == 0 {
+// notFound is the answer for anything the caller is not entitled to: the same one an unknown route gets.
+func notFound(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+
+// stageLimited counts a change by this account and answers 429 once the allowance is used. It runs only after
+// the caller is known to be entitled, so nobody else can tell that the limit exists.
+func stageLimited(w http.ResponseWriter, user int64) bool {
+	blocked, err := hitLimit("stage:"+strconv.FormatInt(user, 10), stageRateLimit)
+	if err != nil {
+		fail(w, 503, "Serviço temporariamente indisponível.")
+		return true
+	}
+	if blocked {
+		w.Header().Set("Retry-After", "600")
+		fail(w, 429, "Muitas tentativas. Tente novamente mais tarde.")
+	}
+	return blocked
+}
+
+// hostRequest authorizes a host route. The order matters: switch, login, listing, membership and method are all
+// answered with the generic 404 (no 401, 405 or 429 that would show the route exists); only then the limit and the draw.
+func hostRequest(w http.ResponseWriter, r *http.Request, method string) (user, group int64, ok bool) {
+	if !stageEnabled() {
+		notFound(w, r)
 		return 0, 0, false
 	}
+	user = uid(r)
 	group = gid(r)
-	if !stageHost(user) || !member(group, user) {
-		http.NotFound(w, r)
+	if user == 0 || !stageHost(user) || !member(group, user) || r.Method != method {
+		notFound(w, r)
+		return 0, 0, false
+	}
+	if method != "GET" && stageLimited(w, user) {
 		return 0, 0, false
 	}
 	var status string
@@ -83,11 +107,17 @@ func stageText(s string, max int) (string, bool) {
 		return "", false
 	}
 	for _, c := range s {
-		if unicode.IsControl(c) {
+		if stageInvisible(c) {
 			return "", false
 		}
 	}
 	return s, true
+}
+
+// stageInvisible is true for control characters, format characters (zero-width, direction overrides, BOM...)
+// and line or paragraph separators: nothing in a note may hide or reorder what the group reads.
+func stageInvisible(c rune) bool {
+	return unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || unicode.Is(unicode.Zl, c) || unicode.Is(unicode.Zp, c)
 }
 
 // stageIcon accepts an emoji or symbol, never words or digits.
@@ -100,7 +130,7 @@ func stageIcon(s string) (string, bool) {
 		return "", false
 	}
 	for _, c := range s {
-		if unicode.IsControl(c) || unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsSpace(c) {
+		if stageInvisible(c) || unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsSpace(c) {
 			return "", false
 		}
 	}
@@ -148,16 +178,21 @@ func hostRespond(w http.ResponseWriter, g, host int64) {
 }
 
 func stageGet(w http.ResponseWriter, r *http.Request) {
-	user, g, ok := hostRequest(w, r)
+	user, g, ok := hostRequest(w, r, "GET")
 	if ok {
 		hostRespond(w, g, user)
 	}
 }
 
 // editClues runs fn on the show while it is still a draft; the row lock serializes concurrent edits.
-func editClues(w http.ResponseWriter, r *http.Request, fn func(tx pgx.Tx, g, host int64) (bool, error)) {
-	user, g, ok := hostRequest(w, r)
+// The request body is read only after the caller is known to be entitled (parse reports whether it was valid).
+func editClues(w http.ResponseWriter, r *http.Request, method string, parse func() bool, fn func(tx pgx.Tx, g, host int64) (bool, error)) {
+	user, g, ok := hostRequest(w, r, method)
 	if !ok {
+		return
+	}
+	if parse != nil && !parse() {
+		fail(w, 400, "Confira o texto, o ícone e o limite de itens.")
 		return
 	}
 	tx, err := db.Begin(ctx)
@@ -207,11 +242,7 @@ func (c *clueInput) clean() bool {
 
 func stageAddClue(w http.ResponseWriter, r *http.Request) {
 	var p clueInput
-	if body(r, &p) != nil || !p.clean() {
-		fail(w, 400, "Confira o texto e o ícone.")
-		return
-	}
-	editClues(w, r, func(tx pgx.Tx, g, host int64) (bool, error) {
+	editClues(w, r, "POST", func() bool { return body(r, &p) == nil && p.clean() }, func(tx pgx.Tx, g, host int64) (bool, error) {
 		var n int
 		if err := tx.QueryRow(ctx, "select count(*) from stage_clues where group_id=$1 and host=$2", g, host).Scan(&n); err != nil || n >= stageMaxClues {
 			return false, err
@@ -221,14 +252,19 @@ func stageAddClue(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// stageClueRoute picks edit or delete by method; any other method falls to the edit handler, which answers 404.
+func stageClueRoute(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "DELETE" {
+		stageDeleteClue(w, r)
+		return
+	}
+	stageEditClue(w, r)
+}
+
 func stageEditClue(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("clue"), 10, 64)
 	var p clueInput
-	if body(r, &p) != nil || !p.clean() {
-		fail(w, 400, "Confira o texto e o ícone.")
-		return
-	}
-	editClues(w, r, func(tx pgx.Tx, g, host int64) (bool, error) {
+	editClues(w, r, "PUT", func() bool { return body(r, &p) == nil && p.clean() }, func(tx pgx.Tx, g, host int64) (bool, error) {
 		tag, err := tx.Exec(ctx, "update stage_clues set icon=$1,body=$2 where id=$3 and group_id=$4 and host=$5", p.Icon, p.Body, id, g, host)
 		return err != nil || tag.RowsAffected() == 1, err
 	})
@@ -236,7 +272,7 @@ func stageEditClue(w http.ResponseWriter, r *http.Request) {
 
 func stageDeleteClue(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("clue"), 10, 64)
-	editClues(w, r, func(tx pgx.Tx, g, host int64) (bool, error) {
+	editClues(w, r, "DELETE", nil, func(tx pgx.Tx, g, host int64) (bool, error) {
 		tag, err := tx.Exec(ctx, "delete from stage_clues where id=$1 and group_id=$2 and host=$3", id, g, host)
 		if err != nil || tag.RowsAffected() != 1 {
 			return false, err
@@ -251,11 +287,7 @@ func stageOrder(w http.ResponseWriter, r *http.Request) {
 	var p struct {
 		IDs []int64 `json:"ids"`
 	}
-	if body(r, &p) != nil || len(p.IDs) > stageMaxClues {
-		fail(w, 400, "Ordem inválida.")
-		return
-	}
-	editClues(w, r, func(tx pgx.Tx, g, host int64) (bool, error) {
+	editClues(w, r, "POST", func() bool { return body(r, &p) == nil && len(p.IDs) <= stageMaxClues }, func(tx pgx.Tx, g, host int64) (bool, error) {
 		var current int
 		if err := tx.QueryRow(ctx, "select count(*) from stage_clues where group_id=$1 and host=$2 and id = any($3)", g, host, p.IDs).Scan(&current); err != nil {
 			return false, err
@@ -282,13 +314,26 @@ func stageOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 // stageMove changes the show with one conditional statement, so double clicks and races stay consistent.
-func stageMove(query string) http.HandlerFunc {
+// With purge, guesses left over from an earlier round go away in the same transaction.
+func stageMove(query string, purge bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		user, g, ok := hostRequest(w, r)
+		user, g, ok := hostRequest(w, r, "POST")
 		if !ok {
 			return
 		}
-		tag, err := db.Exec(ctx, query, g, user)
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			fail(w, 500, "Não foi possível atualizar.")
+			return
+		}
+		defer tx.Rollback(ctx)
+		tag, err := tx.Exec(ctx, query, g, user)
+		if err == nil && purge && tag.RowsAffected() > 0 {
+			_, err = tx.Exec(ctx, "delete from stage_guesses where group_id=$1 and host=$2", g, user)
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
 		if err != nil {
 			log.Printf("stage move: %v", err)
 			fail(w, 500, "Não foi possível atualizar.")
@@ -302,14 +347,14 @@ func stageMove(query string) http.HandlerFunc {
 }
 
 var (
-	stageStart = stageMove(`update stage_shows set state='live',shown=0,reveal_at=null,updated_at=now() where group_id=$1 and host=$2 and state='draft' and exists(select 1 from stage_clues where group_id=$1 and host=$2)`)
-	stageNext  = stageMove(`update stage_shows s set shown=shown+1,updated_at=now() where group_id=$1 and host=$2 and state='live' and shown<(select count(*) from stage_clues where group_id=s.group_id and host=s.host)`)
-	stageBack  = stageMove(`update stage_shows set shown=shown-1,updated_at=now() where group_id=$1 and host=$2 and state='live' and shown>0`)
-	stageEnd   = stageMove(`update stage_shows set state='revealed',reveal_at=now()+interval '5 seconds',updated_at=now() where group_id=$1 and host=$2 and state='live'`)
+	stageStart = stageMove(`update stage_shows set state='live',shown=0,reveal_at=null,updated_at=now() where group_id=$1 and host=$2 and state='draft' and exists(select 1 from stage_clues where group_id=$1 and host=$2)`, true)
+	stageNext  = stageMove(`update stage_shows s set shown=shown+1,updated_at=now() where group_id=$1 and host=$2 and state='live' and shown<(select count(*) from stage_clues where group_id=s.group_id and host=s.host)`, false)
+	stageBack  = stageMove(`update stage_shows set shown=shown-1,updated_at=now() where group_id=$1 and host=$2 and state='live' and shown>0`, false)
+	stageEnd   = stageMove(`update stage_shows set state='revealed',reveal_at=now()+interval '5 seconds',updated_at=now() where group_id=$1 and host=$2 and state='live'`, false)
 )
 
 func stageReset(w http.ResponseWriter, r *http.Request) {
-	user, g, ok := hostRequest(w, r)
+	user, g, ok := hostRequest(w, r, "POST")
 	if !ok {
 		return
 	}
@@ -337,18 +382,23 @@ func stageReset(w http.ResponseWriter, r *http.Request) {
 	hostRespond(w, g, user)
 }
 
-// audience authorizes a member to watch a started show; anything else is a plain 404.
-func audience(w http.ResponseWriter, r *http.Request) (user, g, host int64, ok bool) {
-	user = require(w, r)
-	if user == 0 {
+// audience authorizes a member to watch a started show. Like the host routes, anyone else (switch off, no login,
+// not a member, no started show, wrong method) gets the generic 404 before anything else is checked.
+func audience(w http.ResponseWriter, r *http.Request, method string) (user, g, host int64, ok bool) {
+	if !stageEnabled() {
+		notFound(w, r)
 		return
 	}
+	user = uid(r)
 	g = gid(r)
 	host, _ = strconv.ParseInt(r.PathValue("host"), 10, 64)
 	var started bool
-	if !stageEnabled() || !member(g, user) ||
+	if user == 0 || r.Method != method || !member(g, user) ||
 		db.QueryRow(ctx, "select state<>'draft' from stage_shows where group_id=$1 and host=$2", g, host).Scan(&started) != nil || !started {
-		http.NotFound(w, r)
+		notFound(w, r)
+		return 0, 0, 0, false
+	}
+	if method != "GET" && stageLimited(w, user) {
 		return 0, 0, 0, false
 	}
 	return user, g, host, true
@@ -356,7 +406,7 @@ func audience(w http.ResponseWriter, r *http.Request) (user, g, host int64, ok b
 
 // stageView is what the group may see: the notes already shown, and the name only once the countdown ends.
 func stageView(w http.ResponseWriter, r *http.Request) {
-	user, g, host, ok := audience(w, r)
+	user, g, host, ok := audience(w, r, "GET")
 	if !ok {
 		return
 	}
@@ -422,7 +472,7 @@ func stageView(w http.ResponseWriter, r *http.Request) {
 
 // stageGuess records (or changes) one member's guess while the show is running. It never says whether the guess is right.
 func stageGuess(w http.ResponseWriter, r *http.Request) {
-	user, g, host, ok := audience(w, r)
+	user, g, host, ok := audience(w, r, "POST")
 	if !ok {
 		return
 	}
@@ -437,15 +487,30 @@ func stageGuess(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Quem apresenta não palpita.")
 		return
 	}
-	tag, err := db.Exec(ctx, `insert into stage_guesses(group_id,host,guesser,guess) select $1,$2,$3,$4 where exists(select 1 from stage_shows where group_id=$1 and host=$2 and state='live')
-		on conflict(group_id,host,guesser) do update set guess=excluded.guess,created_at=now()`, g, host, user, p.Guess)
+	// The show row is locked while the guess is written, like every change of state: a guess either lands
+	// before /end or /reset (and is judged or erased with the round) or sees the new state and is refused.
+	tx, err := db.Begin(ctx)
 	if err != nil {
-		log.Printf("stage guess: %v", err)
 		fail(w, 500, "Não foi possível registrar.")
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	defer tx.Rollback(ctx)
+	var state string
+	if err = tx.QueryRow(ctx, "select state from stage_shows where group_id=$1 and host=$2 for update", g, host).Scan(&state); err != nil {
+		fail(w, 500, "Não foi possível registrar.")
+		return
+	}
+	if state != "live" {
 		fail(w, 400, "Os palpites estão encerrados.")
+		return
+	}
+	if _, err = tx.Exec(ctx, `insert into stage_guesses(group_id,host,guesser,guess) values($1,$2,$3,$4)
+		on conflict(group_id,host,guesser) do update set guess=excluded.guess,created_at=now()`, g, host, user, p.Guess); err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		log.Printf("stage guess: %v", err)
+		fail(w, 500, "Não foi possível registrar.")
 		return
 	}
 	notifyStage(g)

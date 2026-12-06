@@ -94,18 +94,17 @@ func newHandler() http.Handler {
 	mux.HandleFunc("POST /api/groups/{id}/wish", wish)
 	mux.HandleFunc("DELETE /api/groups/{id}/wish/{wish}", deleteWish)
 	mux.HandleFunc("PUT /api/groups/{id}/wish/{wish}", updateWish)
-	mux.HandleFunc("GET /api/groups/{id}/stage", stageGet)
-	mux.HandleFunc("POST /api/groups/{id}/stage/clues", stageAddClue)
-	mux.HandleFunc("PUT /api/groups/{id}/stage/clues/{clue}", stageEditClue)
-	mux.HandleFunc("DELETE /api/groups/{id}/stage/clues/{clue}", stageDeleteClue)
-	mux.HandleFunc("POST /api/groups/{id}/stage/order", stageOrder)
-	mux.HandleFunc("POST /api/groups/{id}/stage/start", stageStart)
-	mux.HandleFunc("POST /api/groups/{id}/stage/next", stageNext)
-	mux.HandleFunc("POST /api/groups/{id}/stage/back", stageBack)
-	mux.HandleFunc("POST /api/groups/{id}/stage/end", stageEnd)
-	mux.HandleFunc("POST /api/groups/{id}/stage/reset", stageReset)
-	mux.HandleFunc("GET /api/groups/{id}/stage/show/{host}", stageView)
-	mux.HandleFunc("POST /api/groups/{id}/stage/show/{host}/guess", stageGuess)
+	mux.HandleFunc("/api/groups/{id}/stage", stageGet)
+	mux.HandleFunc("/api/groups/{id}/stage/clues", stageAddClue)
+	mux.HandleFunc("/api/groups/{id}/stage/clues/{clue}", stageClueRoute)
+	mux.HandleFunc("/api/groups/{id}/stage/order", stageOrder)
+	mux.HandleFunc("/api/groups/{id}/stage/start", stageStart)
+	mux.HandleFunc("/api/groups/{id}/stage/next", stageNext)
+	mux.HandleFunc("/api/groups/{id}/stage/back", stageBack)
+	mux.HandleFunc("/api/groups/{id}/stage/end", stageEnd)
+	mux.HandleFunc("/api/groups/{id}/stage/reset", stageReset)
+	mux.HandleFunc("/api/groups/{id}/stage/show/{host}", stageView)
+	mux.HandleFunc("/api/groups/{id}/stage/show/{host}/guess", stageGuess)
 	mux.HandleFunc("GET /api/groups/{id}/chat/{kind}", chat)
 	mux.HandleFunc("POST /api/groups/{id}/chat/{kind}", chat)
 	return security(broadcastMutations(mux))
@@ -148,11 +147,6 @@ func security(next http.Handler) http.Handler {
 					key = "logout-all:" + strconv.FormatInt(u, 10)
 					limit = 10
 				}
-			} else if strings.Contains(r.URL.Path, "/stage/") {
-				if u := uid(r); u != 0 {
-					key = "stage:" + strconv.FormatInt(u, 10)
-					limit = 240
-				}
 			} else if strings.Contains(r.URL.Path, "/chat/") {
 				if u := uid(r); u != 0 {
 					key = "chat:" + strconv.FormatInt(u, 10)
@@ -160,13 +154,12 @@ func security(next http.Handler) http.Handler {
 				}
 			}
 			if key != "" {
-				var count int
-				err := db.QueryRow(ctx, `insert into rate_limits(key,count,window_start) values($1,1,now()) on conflict(key) do update set count=case when rate_limits.window_start < now()-interval '10 minutes' then 1 else rate_limits.count+1 end, window_start=case when rate_limits.window_start < now()-interval '10 minutes' then now() else rate_limits.window_start end returning count`, key).Scan(&count)
+				blocked, err := hitLimit(key, limit)
 				if err != nil {
 					fail(w, 503, "Serviço temporariamente indisponível.")
 					return
 				}
-				if count > limit {
+				if blocked {
 					w.Header().Set("Retry-After", "600")
 					fail(w, 429, "Muitas tentativas. Tente novamente mais tarde.")
 					return
@@ -179,6 +172,13 @@ func security(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// hitLimit counts one attempt under key in the current ten-minute window and reports whether the allowance is spent.
+func hitLimit(key string, limit int) (bool, error) {
+	var count int
+	err := db.QueryRow(ctx, `insert into rate_limits(key,count,window_start) values($1,1,now()) on conflict(key) do update set count=case when rate_limits.window_start < now()-interval '10 minutes' then 1 else rate_limits.count+1 end, window_start=case when rate_limits.window_start < now()-interval '10 minutes' then now() else rate_limits.window_start end returning count`, key).Scan(&count)
+	return count > limit, err
 }
 
 func gid(r *http.Request) int64 { i, _ := strconv.ParseInt(r.PathValue("id"), 10, 64); return i }
