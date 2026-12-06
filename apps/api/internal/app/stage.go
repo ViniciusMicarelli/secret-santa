@@ -198,7 +198,7 @@ func editClues(w http.ResponseWriter, r *http.Request, method string, parse func
 		return
 	}
 	if parse != nil && !parse() {
-		fail(w, 400, "Confira o texto, o ícone e o limite de itens.")
+		fail(w, 400, "Confira o texto, a ilustração e o limite de itens.")
 		return
 	}
 	tx, err := db.Begin(ctx)
@@ -227,7 +227,7 @@ func editClues(w http.ResponseWriter, r *http.Request, method string, parse func
 		return
 	}
 	if !valid {
-		fail(w, 400, "Confira o texto, o ícone e o limite de itens.")
+		fail(w, 400, "Confira o texto, a ilustração e o limite de itens.")
 		return
 	}
 	if err = tx.Commit(ctx); err != nil {

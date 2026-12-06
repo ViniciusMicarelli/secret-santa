@@ -12,9 +12,12 @@ Clapperboard, Tv, Camera, Palette, Paintbrush, Sprout, Flower, TreePine, Shirt, 
 Smartphone, Car, House, Baby, Heart, Star, Gift, Snowflake, Tent, Ship, Sun, Moon, Rocket (and Sparkles, as the
 fallback picture).
 
-Five of them (headphones, music, tv, smartphone, moon) derive from the Feather project, license **MIT**.
+The ISC and MIT notices below apply to **every** Lucide icon the web app uses, not only the gallery above: that
+includes the interface icons (Search, Meh, Check, ArrowLeft, Minimize2, Volume2 and others), some of which derive
+from Feather (MIT). Headphones, Music, Tv, Smartphone and Moon in the gallery are among them. The package's
+complete LICENSE file follows.
 
-### Lucide license (ISC)
+### lucide-react 1.77.0, LICENSE (complete)
 
 ```
 ISC License
@@ -32,11 +35,13 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-```
 
-### Feather license (MIT), for the icons derived from Feather
+---
 
-```
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
 The MIT License (MIT) (for the icons listed above)
 
 Copyright (c) 2013-present Cole Bemis
@@ -60,12 +65,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### GSAP
+
+Animations use [GSAP](https://gsap.com) 3.15.1 (`gsap` package), under the GreenSock "Standard 'no charge'
+license" (<https://gsap.com/standard-license>). It was already a dependency of the web app; nothing new was added.
+
 ## Sound (apps/web, `src/features/stage/audio.ts`)
 
 No audio files are used. Every sound is synthesized in the browser with the Web Audio API by code in this
 repository (own work): the drum roll, fanfare, "right answer" chime and "wrong answer" sound.
 
-The background music is the traditional carol *We Wish You a Merry Christmas* (English, 16th century, public
+The background music is the carol *We Wish You a Merry Christmas* (a traditional English carol, public
 domain). The melody is written out as notes in `audio.ts` and played by the synthesizer; no recording of it is
 included.
 

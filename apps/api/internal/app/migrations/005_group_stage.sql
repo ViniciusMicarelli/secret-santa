@@ -1,3 +1,5 @@
+-- This migration was never published before this version: no deployed database has applied an earlier form of it.
+-- A local database created from an earlier build of this branch must be recreated (drop it and start the API again).
 -- Scripted sessions on a group's page: an ordered list of short notes shown one at a time.
 create table if not exists stage_shows(
   group_id bigint not null references groups(id) on delete cascade,
