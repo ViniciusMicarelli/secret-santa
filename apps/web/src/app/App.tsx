@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "../shared/api/client";
 import type { User } from "../shared/types";
@@ -10,6 +10,9 @@ import { Dashboard } from "../pages/dashboard/Dashboard";
 import { GroupPage } from "../pages/group/GroupPage";
 import { Join } from "../pages/group/Join";
 import { safeDestination } from "./navigation";
+
+// Loaded only when someone opens its address; the server decides whether there is anything to show.
+const StageScreen = lazy(() => import("../features/stage/Screen"));
 
 function Protected({
   user,
@@ -135,6 +138,18 @@ export function App() {
         path="/grupo/:id"
         element={
           <Protected user={user}>{user && <GroupPage user={user} />}</Protected>
+        }
+      />
+      <Route
+        path="/grupo/:id/palco/:host"
+        element={
+          <Protected user={user}>
+            {user && (
+              <Suspense fallback={null}>
+                <StageScreen user={user} />
+              </Suspense>
+            )}
+          </Protected>
         }
       />
       <Route
