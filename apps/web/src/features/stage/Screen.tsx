@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import gsap from "gsap";
 import { ArrowLeft, Maximize2, Minimize2 } from "lucide-react";
@@ -66,7 +67,19 @@ function useDeadline(ms: number | undefined) {
   return left;
 }
 
-export default function Screen({ user }: { user: User }) {
+// Any other kind of page under the same address is an unknown address, like everywhere else in the app.
+export default function Screen({
+  user,
+  fallback,
+}: {
+  user: User;
+  fallback: ReactNode;
+}) {
+  const { view } = useParams();
+  return view === "palco" ? <Stage user={user} /> : <>{fallback}</>;
+}
+
+function Stage({ user }: { user: User }) {
   const { id, host } = useParams();
   const [view, setView] = useState<View | null>(null);
   const [missing, setMissing] = useState(false);
