@@ -195,20 +195,21 @@ func TestStageValidationAndEditing(t *testing.T) {
 	e := newStageEnv(t)
 	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
 	for _, bad := range []map[string]string{
-		{"body": ""}, {"body": "   "}, {"body": strings.Repeat("a", 161)}, {"body": "linha\nnova"}, {"body": "ok", "icon": "abc"}, {"body": "ok", "icon": "1"},
-		{"body": "ok", "icon": strings.Repeat("🎁", 13)},
+		{"body": ""}, {"body": "   "}, {"body": strings.Repeat("a", 161)}, {"body": "linha\nnova"}, {"body": "ok", "art": "abc"}, {"body": "ok", "art": "1"},
+		{"body": "ok", "art": "🎁"}, {"body": "ok", "art": "Cafe"}, {"body": "ok", "art": " cafe"}, {"body": "ok", "art": "cafe\u200b"},
+		{"body": "ok", "art": "../cafe"}, {"body": "ok", "art": strings.Repeat("a", 25)}, {"body": "ok", "art": "<svg onload=x>"},
 	} {
 		e.want(400, 0, "POST", "/stage/clues", bad)
 	}
-	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": strings.Repeat("é", 160), "icon": "🎁"})
+	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": strings.Repeat("é", 160), "art": "presente"})
 	state := e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "segunda"})
-	state = e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "terceira", "icon": "⭐"})
+	state = e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "terceira", "art": "estrela"})
 	ids := clueIDs(state)
 	if len(ids) != 3 {
 		t.Fatalf("clues: %v", state)
 	}
 	// Edit, reorder, delete.
-	e.want(200, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "segunda editada", "icon": ""})
+	e.want(200, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "segunda editada", "art": ""})
 	e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": ""})
 	e.want(400, 0, "POST", "/stage/order", map[string]any{"ids": []int64{ids[0], ids[1]}})
 	e.want(400, 0, "POST", "/stage/order", map[string]any{"ids": []int64{ids[0], ids[0], ids[1]}})
@@ -257,7 +258,7 @@ func TestStageShowsOnlyWhatWasRevealed(t *testing.T) {
 	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
 	secret := []string{"PRIMEIRA-DICA", "SEGUNDA-DICA", "TERCEIRA-DICA"}
 	for _, s := range secret {
-		e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": s, "icon": "🎁"})
+		e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": s, "art": "presente"})
 	}
 	show := fmt.Sprintf("/stage/show/%d", e.ids[0])
 	// Drafts are not visible to the group.
@@ -556,17 +557,13 @@ func TestStageRejectsInvisibleCharacters(t *testing.T) {
 	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
 	for _, bad := range []string{"zero\u200bwidth", "rlo \u202eoverride", "isolate \u2066x\u2069", "bom\ufeff", "joiner\u200d", "line\u2028break", "para\u2029graph", "soft\u00adhyphen", "tab\there", "bell\a"} {
 		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": bad})
-		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": "ok", "icon": "🎁" + bad[len(bad)-3:]})
 	}
-	for _, bad := range []string{"\u200b", "\u202e", "\u2066", "\ufeff", "\u200d", "\u00ad", "🎁\u200b", "\u202e🎁"} {
-		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": "ok", "icon": bad})
-	}
-	// Plain accents, punctuation and emoji with a variation selector still pass.
-	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "Não perde um jogo, ç ã é — nunca!", "icon": "✈️"})
-	state := e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "outra", "icon": "⭐"})
+	// Plain accents and punctuation still pass.
+	e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "Não perde um jogo, ç ã é — nunca!", "art": "aviao"})
+	state := e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "outra", "art": "estrela"})
 	ids := clueIDs(state)
 	e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "edit\u200b"})
-	e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "edit", "icon": "\u202e"})
+	e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", ids[1]), map[string]string{"body": "edit", "art": "nao-existe"})
 }
 
 func TestStageGuessWaitsForTheShowRow(t *testing.T) {
@@ -697,5 +694,40 @@ func TestStageOldGuessesNeverReturn(t *testing.T) {
 	}
 	if v := e.want(200, 2, "GET", show, nil); v["guesses"] != nil && len(v["guesses"].([]any)) != 0 {
 		t.Fatalf("results include old guesses: %v", v)
+	}
+}
+
+func TestStageArtComesOnlyFromTheGallery(t *testing.T) {
+	e := newStageEnv(t)
+	t.Setenv("LIVE_REVEAL_EMAILS", e.users[0])
+	if len(stageArt) < 40 {
+		t.Fatalf("the gallery has %d pictures", len(stageArt))
+	}
+	// Every key is a short plain word, so it is safe wherever it is used.
+	for key := range stageArt {
+		if key == "" || len(key) > 24 || strings.Trim(key, "abcdefghijklmnopqrstuvwxyz") != "" {
+			t.Fatalf("odd gallery key %q", key)
+		}
+	}
+	// Each key is accepted, stored and returned as it was sent.
+	for key := range stageArt {
+		state := e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "dica", "art": key})
+		clues := state["clues"].([]any)
+		if got := clues[len(clues)-1].(map[string]any)["art"]; got != key {
+			t.Fatalf("key %q came back as %v", key, got)
+		}
+		e.want(200, 0, "DELETE", fmt.Sprintf("/stage/clues/%d", clueIDs(state)[len(clues)-1]), nil)
+	}
+	// Anything outside the gallery is a 400, on create and on edit, and nothing is stored.
+	state := e.want(200, 0, "POST", "/stage/clues", map[string]string{"body": "uma", "art": "cafe"})
+	id := clueIDs(state)[0]
+	for _, bad := range []string{"unknown", "CAFE", "cafe ", "☕", "javascript:1", "cafe/../x", "cafe\u0000"} {
+		e.want(400, 0, "POST", "/stage/clues", map[string]string{"body": "x", "art": bad})
+		e.want(400, 0, "PUT", fmt.Sprintf("/stage/clues/%d", id), map[string]string{"body": "x", "art": bad})
+	}
+	state = e.want(200, 0, "GET", "/stage", nil)
+	clues := state["clues"].([]any)
+	if len(clues) != 1 || clues[0].(map[string]any)["art"] != "cafe" || clues[0].(map[string]any)["body"] != "uma" {
+		t.Fatalf("a refused change was stored: %v", clues)
 	}
 }

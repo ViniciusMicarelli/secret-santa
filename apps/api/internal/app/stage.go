@@ -20,7 +20,6 @@ import (
 const (
 	stageMaxClues   = 12
 	stageClueRunes  = 160
-	stageIconRunes  = 12
 	stageSuspenseMs = 5000
 	stageRateLimit  = 240 // changes per account per 10 minutes
 )
@@ -120,26 +119,33 @@ func stageInvisible(c rune) bool {
 	return unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || unicode.Is(unicode.Zl, c) || unicode.Is(unicode.Zp, c)
 }
 
-// stageIcon accepts an emoji or symbol, never words or digits.
-func stageIcon(s string) (string, bool) {
-	s = strings.TrimSpace(s)
+// stageArt is the gallery of illustrations a note may carry. The web app draws one picture for each key; a note
+// stores only the key, so the server never keeps free-form pictures or symbols. Empty means no picture.
+var stageArt = map[string]bool{
+	"cafe": true, "livro": true, "viagem": true, "aviao": true, "praia": true,
+	"montanha": true, "musica": true, "fone": true, "violao": true, "pet": true,
+	"gato": true, "cachorro": true, "esporte": true, "bola": true,
+	"bicicleta": true, "academia": true, "cozinha": true, "chocolate": true,
+	"bolo": true, "sorvete": true, "vinho": true, "cerveja": true, "pizza": true,
+	"restaurante": true, "games": true, "cinema": true, "serie": true,
+	"camera": true, "arte": true, "pincel": true, "planta": true, "flor": true,
+	"arvore": true, "moda": true, "oculos": true, "maquiagem": true,
+	"tecnologia": true, "computador": true, "celular": true, "carro": true,
+	"casa": true, "bebe": true, "coracao": true, "estrela": true, "presente": true,
+	"neve": true, "camping": true, "barco": true, "sol": true, "lua": true,
+	"foguete": true,
+}
+
+func stageArtKey(s string) (string, bool) {
 	if s == "" {
 		return "", true
 	}
-	if utf8.RuneCountInString(s) > stageIconRunes {
-		return "", false
-	}
-	for _, c := range s {
-		if stageInvisible(c) || unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsSpace(c) {
-			return "", false
-		}
-	}
-	return s, true
+	return s, stageArt[s]
 }
 
 type stageClue struct {
 	ID   int64  `json:"id"`
-	Icon string `json:"icon"`
+	Art  string `json:"art"`
 	Body string `json:"body"`
 }
 
@@ -151,7 +157,7 @@ func hostState(g, host int64) (map[string]any, error) {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, "select id,icon,body from stage_clues where group_id=$1 and host=$2 order by position", g, host)
+	rows, err := db.Query(ctx, "select id,art,body from stage_clues where group_id=$1 and host=$2 order by position", g, host)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +165,7 @@ func hostState(g, host int64) (map[string]any, error) {
 	clues := []stageClue{}
 	for rows.Next() {
 		var c stageClue
-		if err = rows.Scan(&c.ID, &c.Icon, &c.Body); err != nil {
+		if err = rows.Scan(&c.ID, &c.Art, &c.Body); err != nil {
 			return nil, err
 		}
 		clues = append(clues, c)
@@ -231,11 +237,11 @@ func editClues(w http.ResponseWriter, r *http.Request, method string, parse func
 	hostRespond(w, g, user)
 }
 
-type clueInput struct{ Icon, Body string }
+type clueInput struct{ Art, Body string }
 
 func (c *clueInput) clean() bool {
 	var ok1, ok2 bool
-	c.Icon, ok1 = stageIcon(c.Icon)
+	c.Art, ok1 = stageArtKey(c.Art)
 	c.Body, ok2 = stageText(c.Body, stageClueRunes)
 	return ok1 && ok2
 }
@@ -247,7 +253,7 @@ func stageAddClue(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, "select count(*) from stage_clues where group_id=$1 and host=$2", g, host).Scan(&n); err != nil || n >= stageMaxClues {
 			return false, err
 		}
-		_, err := tx.Exec(ctx, "insert into stage_clues(group_id,host,position,icon,body) select $1,$2,coalesce(max(position)+1,0),$3,$4 from stage_clues where group_id=$1 and host=$2", g, host, p.Icon, p.Body)
+		_, err := tx.Exec(ctx, "insert into stage_clues(group_id,host,position,art,body) select $1,$2,coalesce(max(position)+1,0),$3,$4 from stage_clues where group_id=$1 and host=$2", g, host, p.Art, p.Body)
 		return true, err
 	})
 }
@@ -265,7 +271,7 @@ func stageEditClue(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("clue"), 10, 64)
 	var p clueInput
 	editClues(w, r, "PUT", func() bool { return body(r, &p) == nil && p.clean() }, func(tx pgx.Tx, g, host int64) (bool, error) {
-		tag, err := tx.Exec(ctx, "update stage_clues set icon=$1,body=$2 where id=$3 and group_id=$4 and host=$5", p.Icon, p.Body, id, g, host)
+		tag, err := tx.Exec(ctx, "update stage_clues set art=$1,body=$2 where id=$3 and group_id=$4 and host=$5", p.Art, p.Body, id, g, host)
 		return err != nil || tag.RowsAffected() == 1, err
 	})
 }
@@ -425,7 +431,7 @@ func stageView(w http.ResponseWriter, r *http.Request) {
 			phase = "suspense"
 		}
 	}
-	rows, err := db.Query(ctx, "select id,icon,body from stage_clues where group_id=$1 and host=$2 order by position limit $3", g, host, shown)
+	rows, err := db.Query(ctx, "select id,art,body from stage_clues where group_id=$1 and host=$2 order by position limit $3", g, host, shown)
 	if err != nil {
 		fail(w, 500, "Não foi possível carregar.")
 		return
@@ -434,7 +440,7 @@ func stageView(w http.ResponseWriter, r *http.Request) {
 	clues := []stageClue{}
 	for rows.Next() {
 		var c stageClue
-		if rows.Scan(&c.ID, &c.Icon, &c.Body) == nil {
+		if rows.Scan(&c.ID, &c.Art, &c.Body) == nil {
 			clues = append(clues, c)
 		}
 	}

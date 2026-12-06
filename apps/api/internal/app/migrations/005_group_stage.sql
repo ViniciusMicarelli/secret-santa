@@ -13,7 +13,7 @@ create table if not exists stage_clues(
   group_id bigint not null,
   host bigint not null,
   position integer not null check (position >= 0),
-  icon text not null default '' check (char_length(icon) <= 16),
+  art text not null default '' check (char_length(art) <= 24),
   body text not null check (char_length(body) between 1 and 160),
   foreign key(group_id,host) references stage_shows(group_id,host) on delete cascade,
   unique(group_id,host,position) deferrable initially deferred
