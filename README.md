@@ -44,6 +44,12 @@ cd apps/api
 TEST_DATABASE_URL='postgres://santa:santa@localhost:5432/santa_test?sslmode=disable' go test -race -count=1 -v ./...
 ```
 
+Testes do front (sem banco):
+
+```bash
+cd apps/web && npm test
+```
+
 Use exclusivamente um banco isolado para testes: a suíte executa o processador de sorteios agendados e pode alterar todos os sorteios pendentes no banco informado. O comando `createdb` é necessário apenas na primeira execução. Denúncias são registradas na tabela `chat_reports`; ainda é necessário definir uma operação de atendimento e moderação antes do lançamento.
 
 ## Organização do código
