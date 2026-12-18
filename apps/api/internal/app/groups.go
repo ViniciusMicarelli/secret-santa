@@ -149,7 +149,11 @@ func getGroup(w http.ResponseWriter, r *http.Request) {
 			wishes = append(wishes, map[string]any{"id": id, "userId": who, "title": title, "detail": detail, "link": link, "favorite": favorite})
 		}
 	}
-	respond(w, map[string]any{"id": g, "name": n, "description": d, "eventDate": ev, "budget": b, "status": s, "invite": inv, "owner": o == u, "scheduledAt": sched, "members": ms, "targetId": target, "targetName": targetName, "wishes": wishes, "unread": unreadCounts(g, u)})
+	out := map[string]any{"id": g, "name": n, "description": d, "eventDate": ev, "budget": b, "status": s, "invite": inv, "owner": o == u, "scheduledAt": sched, "members": ms, "targetId": target, "targetName": targetName, "wishes": wishes, "unread": unreadCounts(g, u)}
+	if stage := stageSummary(g, u); stage != nil {
+		out["stage"] = stage
+	}
+	respond(w, out)
 }
 
 func family(w http.ResponseWriter, r *http.Request) {

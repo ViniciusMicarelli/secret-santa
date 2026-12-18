@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { notifyNewMessages } from "../../shared/notifications/browser";
 import { api } from "../../shared/api/client";
@@ -7,6 +7,10 @@ import type { Group, User } from "../../shared/types";
 import { GroupOverview } from "./components/GroupOverview";
 import { WishesPanel } from "./components/WishesPanel";
 import { ChatPanel } from "./components/ChatPanel";
+
+// Only rendered when the server says this account has something to show here.
+const StageHost = lazy(() => import("../../features/stage/HostPanel"));
+const StageBanner = lazy(() => import("../../features/stage/Banner"));
 
 type Message = { id: number; mine: boolean; content: string };
 export function GroupPage({ user }: { user: User }) {
@@ -72,6 +76,7 @@ export function GroupPage({ user }: { user: User }) {
           const update = JSON.parse(event.data);
           if (
             update.type === "group" ||
+            update.type === "stage" ||
             update.type === "chat" ||
             update.type === "read"
           )
@@ -151,27 +156,37 @@ export function GroupPage({ user }: { user: User }) {
             {error}
           </div>
         )}
+        {!!group.stage?.live.length && (
+          <Suspense fallback={null}>
+            <StageBanner group={group} />
+          </Suspense>
+        )}
         <div className="tabs">
-          {["grupo", "presentes", ...(group.targetId ? ["conversas"] : [])].map(
-            (x) => (
-              <button
-                key={x}
-                className={tab === x ? "active" : ""}
-                onClick={() => setTab(x)}
-              >
-                {x === "grupo"
-                  ? "O grupo"
-                  : x === "presentes"
-                    ? "Presentes"
+          {[
+            "grupo",
+            "presentes",
+            ...(group.targetId ? ["conversas"] : []),
+            ...(group.stage?.host ? ["ao-vivo"] : []),
+          ].map((x) => (
+            <button
+              key={x}
+              className={tab === x ? "active" : ""}
+              onClick={() => setTab(x)}
+            >
+              {x === "grupo"
+                ? "O grupo"
+                : x === "presentes"
+                  ? "Presentes"
+                  : x === "ao-vivo"
+                    ? "Ao vivo"
                     : "Conversas" +
                       (group.unread.incoming + group.unread.outgoing > 0
                         ? " (" +
                           (group.unread.incoming + group.unread.outgoing) +
                           ")"
                         : "")}
-              </button>
-            ),
-          )}
+            </button>
+          ))}
         </div>
         {tab === "grupo" && (
           <GroupOverview
@@ -190,6 +205,11 @@ export function GroupPage({ user }: { user: User }) {
             load={load}
             setError={setError}
           />
+        )}
+        {tab === "ao-vivo" && group.stage?.host && (
+          <Suspense fallback={<div className="panel">Carregando...</div>}>
+            <StageHost group={group} user={user} />
+          </Suspense>
         )}
         {tab === "conversas" && (
           <ChatPanel

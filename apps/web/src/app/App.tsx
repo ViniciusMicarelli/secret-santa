@@ -8,6 +8,7 @@ import { Recovery } from "../pages/auth/Recovery";
 import { Security } from "../pages/auth/Security";
 import { Dashboard } from "../pages/dashboard/Dashboard";
 import { GroupPage } from "../pages/group/GroupPage";
+import { GroupExtra } from "../pages/group/GroupExtra";
 import { Join } from "../pages/group/Join";
 import { safeDestination } from "./navigation";
 
@@ -136,6 +137,10 @@ export function App() {
         element={
           <Protected user={user}>{user && <GroupPage user={user} />}</Protected>
         }
+      />
+      <Route
+        path="/grupo/:id/:view/:host"
+        element={<GroupExtra user={user} fallback={<Landing user={user} />} />}
       />
       <Route
         path="/convite/:code"

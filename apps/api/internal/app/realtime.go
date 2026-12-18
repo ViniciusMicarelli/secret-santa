@@ -170,7 +170,7 @@ func dispatchUpdate(event updateEvent) {
 			continue
 		}
 		kind := event.Kind
-		if kind != "chat" && kind != "read" {
+		if kind != "chat" && kind != "read" && (kind != "stage" || c.group == 0) {
 			kind = "group"
 		}
 		message := socketEvent{Type: kind}
@@ -299,6 +299,9 @@ func broadcastMutations(next http.Handler) http.Handler {
 		g := gid(r)
 		if g == 0 {
 			return
+		}
+		if strings.Contains(r.URL.Path, "/stage/") {
+			return // announced by the handlers, so drafting stays silent
 		}
 		if strings.Contains(r.URL.Path, "/chat/") {
 			if strings.HasSuffix(r.URL.Path, "/report") {

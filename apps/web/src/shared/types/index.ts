@@ -23,6 +23,10 @@ export type Group = {
   targetName: string;
   wishes: Wish[];
   unread: { incoming: number; outgoing: number };
+  stage?: {
+    host: boolean;
+    live: { host: number; name: string; finished: boolean }[];
+  };
 };
 
 export type GroupSummary = {
