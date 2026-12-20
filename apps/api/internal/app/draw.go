@@ -3,9 +3,11 @@ package app
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log"
 	"math/big"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -196,46 +198,68 @@ func drawCycle(fams []string, intn func(int) (int, error)) ([]int, error) {
 			return append([]int(nil), perm...), nil
 		}
 	}
-	// Exhaustive search (random branch order) for tight family constraints.
-	order := []int{perm[0]}
-	used := make([]bool, n)
-	used[perm[0]] = true
-	steps := 0
-	var dfs func() (bool, error)
-	dfs = func() (bool, error) {
-		if steps++; steps > 2_000_000 {
-			return false, nil
+	// Exact construction for tight family constraints. A circle exists only if
+	// no family holds more than half of the group.
+	groups := map[string][]int{}
+	keys := []string{}
+	for i, f := range fams {
+		k := f
+		if k == "" {
+			k = fmt.Sprintf("\x00solo-%d", i) // people without a family are their own group
 		}
-		last := order[len(order)-1]
-		if len(order) == n {
-			return ok(last, order[0]), nil
+		if _, seen := groups[k]; !seen {
+			keys = append(keys, k)
 		}
-		cand := []int{}
-		for j := 0; j < n; j++ {
-			if !used[j] && ok(last, j) {
-				cand = append(cand, j)
+		groups[k] = append(groups[k], i)
+	}
+	for _, k := range keys {
+		if len(groups[k]) > n/2 {
+			return nil, errNoMatch
+		}
+	}
+	for try := 0; try < 50; try++ {
+		gs := make([][]int, 0, len(keys))
+		for _, k := range keys {
+			members := append([]int(nil), groups[k]...)
+			if err := shuffle(members); err != nil {
+				return nil, err
+			}
+			gs = append(gs, members)
+		}
+		for x := len(gs) - 1; x > 0; x-- { // random tie order between groups
+			y, err := intn(x + 1)
+			if err != nil {
+				return nil, err
+			}
+			gs[x], gs[y] = gs[y], gs[x]
+		}
+		sort.SliceStable(gs, func(x, y int) bool { return len(gs[x]) > len(gs[y]) })
+		sorted := make([]int, 0, n)
+		for _, g := range gs {
+			sorted = append(sorted, g...)
+		}
+		// Fill even seats first, then odd seats: members of one family (at most
+		// half of the group) never end up side by side.
+		order := make([]int, n)
+		seat := 0
+		for _, person := range sorted {
+			order[seat] = person
+			if seat += 2; seat >= n {
+				seat = 1
 			}
 		}
-		if err := shuffle(cand); err != nil {
-			return false, err
+		shift, err := intn(n)
+		if err != nil {
+			return nil, err
 		}
-		for _, j := range cand {
-			used[j] = true
-			order = append(order, j)
-			if found, err := dfs(); err != nil || found {
-				return found, err
-			}
-			order = order[:len(order)-1]
-			used[j] = false
+		rotated := append(append([]int(nil), order[shift:]...), order[:shift]...)
+		good := true
+		for k := 0; k < n && good; k++ {
+			good = ok(rotated[k], rotated[(k+1)%n])
 		}
-		return false, nil
+		if good {
+			return rotated, nil
+		}
 	}
-	found, err := dfs()
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, errNoMatch
-	}
-	return order, nil
+	return nil, errNoMatch
 }
