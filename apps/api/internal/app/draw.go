@@ -33,40 +33,20 @@ func makeDraw(tx pgx.Tx, g int64) error {
 	rows.Close()
 	if len(a) < 3 {
 		return errTooFew
-	} // Randomize candidate order using cryptographic randomness.
-	for i := len(a) - 1; i > 0; i-- {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
-		if err != nil {
-			return err
-		}
-		j := int(n.Int64())
-		a[i], a[j] = a[j], a[i]
 	}
-	match := make([]int, len(a))
-	for i := range match {
-		match[i] = -1
+	ids := make([]int64, len(a))
+	fams := make([]string, len(a))
+	for i, x := range a {
+		ids[i], fams[i] = x.id, x.f
 	}
-	var visit func(int, []bool) bool
-	visit = func(i int, seen []bool) bool {
-		for j := range a {
-			if seen[j] || a[i].id == a[j].id || (a[i].f != "" && a[i].f == a[j].f) {
-				continue
-			}
-			seen[j] = true
-			if match[j] < 0 || visit(match[j], seen) {
-				match[j] = i
-				return true
-			}
-		}
-		return false
+	order, err := drawCycle(fams, cryptoIntn)
+	if err != nil {
+		return err
 	}
-	for i := range a {
-		if !visit(i, make([]bool, len(a))) {
-			return errNoMatch
-		}
-	}
-	for j, i := range match {
-		if _, e = tx.Exec(ctx, "insert into results(group_id,giver,recipient) values($1,$2,$3)", g, a[i].id, a[j].id); e != nil {
+	// Single circle: each person gives to the next one, the last gives to the first.
+	for k := range order {
+		giver, recipient := ids[order[k]], ids[order[(k+1)%len(order)]]
+		if _, e = tx.Exec(ctx, "insert into results(group_id,giver,recipient) values($1,$2,$3)", g, giver, recipient); e != nil {
 			return e
 		}
 	}
@@ -170,4 +150,92 @@ func processScheduled() {
 			notifyUpdate(updateEvent{Group: id, Kind: "group"})
 		}
 	}
+}
+
+func cryptoIntn(n int) (int, error) {
+	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		return 0, err
+	}
+	return int(v.Int64()), nil
+}
+
+// drawCycle returns a random order of the participants that forms one single
+// circle (no pairs giving to each other) in which nobody gives to someone of
+// the same family, including the last person giving to the first.
+func drawCycle(fams []string, intn func(int) (int, error)) ([]int, error) {
+	n := len(fams)
+	if n < 3 {
+		return nil, errTooFew
+	}
+	ok := func(i, j int) bool { return fams[i] == "" || fams[i] != fams[j] }
+	perm := make([]int, n)
+	for i := range perm {
+		perm[i] = i
+	}
+	shuffle := func(s []int) error {
+		for i := len(s) - 1; i > 0; i-- {
+			j, err := intn(i + 1)
+			if err != nil {
+				return err
+			}
+			s[i], s[j] = s[j], s[i]
+		}
+		return nil
+	}
+	// Fast path: random circles usually satisfy the family rule.
+	for try := 0; try < 200; try++ {
+		if err := shuffle(perm); err != nil {
+			return nil, err
+		}
+		good := true
+		for k := 0; k < n && good; k++ {
+			good = ok(perm[k], perm[(k+1)%n])
+		}
+		if good {
+			return append([]int(nil), perm...), nil
+		}
+	}
+	// Exhaustive search (random branch order) for tight family constraints.
+	order := []int{perm[0]}
+	used := make([]bool, n)
+	used[perm[0]] = true
+	steps := 0
+	var dfs func() (bool, error)
+	dfs = func() (bool, error) {
+		if steps++; steps > 2_000_000 {
+			return false, nil
+		}
+		last := order[len(order)-1]
+		if len(order) == n {
+			return ok(last, order[0]), nil
+		}
+		cand := []int{}
+		for j := 0; j < n; j++ {
+			if !used[j] && ok(last, j) {
+				cand = append(cand, j)
+			}
+		}
+		if err := shuffle(cand); err != nil {
+			return false, err
+		}
+		for _, j := range cand {
+			used[j] = true
+			order = append(order, j)
+			if found, err := dfs(); err != nil || found {
+				return found, err
+			}
+			order = order[:len(order)-1]
+			used[j] = false
+		}
+		return false, nil
+	}
+	found, err := dfs()
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errNoMatch
+	}
+	return order, nil
 }
